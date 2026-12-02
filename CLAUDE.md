@@ -67,11 +67,13 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 - **On an interruption the browser flushes its playback queue**, or the agent seems to keep talking.
 
 ### Open (needed from the owner; the full list is "Open decisions" in `docs/STACK.md`)
-1. `Billing > Credits` after redeeming the coupon: scope, end date and the account that pays. Also a new Google Cloud
-   project made for this build (the active `gcloud` project today was not made for it). This decides Spike 1.
+1. The coupon (read 2 Dec in `Billing > Credits` on the owner's billing account): ₹9,244.13 (USD 100), one-time,
+   1 Dec 2026 to 1 Jan 2027, at list prices, usage scope "Certain usage; see the terms of the promotion". Still open:
+   does it cover the Agent Platform Live API? Spike 1 answers it a day later in the cost table. Also a new Google
+   Cloud project made for this build (the active `gcloud` project today was not made for it).
 2. The prototype-stage page: what is submitted, and the exact deadline hour on 6 Dec (the email text was cut off).
 3. The Saturday slot: the Gemini Enterprise text agent, or one real phone call to the owner's own phone.
-4. "push it" for the first push, with the GitHub account (two are logged in to `gh`) and private or public.
+4. Done 2 Dec: the private repo `Nithish7680/kaasupesu-gemini`. Each later push still needs "push it".
 
 ## What the event page says (read 29 Nov 2026)
 
@@ -120,6 +122,10 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-02 (coupon): `Billing > Credits` lists the hackathon credit at ₹9,244.13 (100% remaining), one-time, from
+  1 Dec 2026 to 1 Jan 2027, at list prices. Its usage scope reads "Certain usage; see the terms of the promotion for
+  details", so the console does not say whether the Agent Platform Live API is covered. The credit ID is not
+  recorded anywhere in this repo.
 - 2026-12-02 (first push): at the owner's "push it", the private repo `Nithish7680/kaasupesu-gemini` was made and
   `main` pushed. GitHub shows PRIVATE with default branch `main`, and the remote `main` equals the local `9129658`.
   Before the push: `npm test` **144/144**, `npm run check:vault` **6/6**, STACK.md 0 STE errors; no key-shaped string

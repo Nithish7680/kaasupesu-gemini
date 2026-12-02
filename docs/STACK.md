@@ -98,7 +98,7 @@ Run Spike 1 on Wed 2 Dec, before any feature code. It takes 60 minutes and tests
 
 The spike passes if all five checks hold in three runs in a row.
 
-- `Billing > Credits` lists the Agent Platform as payable, with an end date after 19 Dec.
+- `Billing > Credits` shows an end date after 19 Dec. A day after the first call, the cost table shows the credit applied to the Agent Platform usage.
 - A 24 kHz audio chunk arrives within 3 seconds of the last input chunk.
 - A `toolCall` with an id arrives. The model stays silent until we send the `toolResponse`. Then it speaks.
 - `serverContent.interrupted` is true when we cut in. Note if `toolCallCancellation` or `voiceActivity` also arrives.
@@ -133,7 +133,7 @@ We plan at 3 times the list price, USD 0.07 a minute, until Spike 1 shows real `
 | Reserve | 40 |
 | Total | 100 |
 
-Planned spend is USD 60. Keep the reserve until 18:00 on 4 Dec. The credits must last to 19 Dec, not to 6 Dec. The judges' line holds only if the credit end date is 19 Dec or later.
+Planned spend is USD 60. Keep the reserve until 18:00 on 4 Dec. The credits must last to 19 Dec, not to 6 Dec. The coupon ends on 1 Jan 2027, so the judges' line holds.
 
 The credits cannot pay for three things. The first is the USD 5 deposit of a Prepay Developer API account. The second is any phone carrier fee. The third is WhatsApp messages in production, at INR 0.115 for each delivered utility message. Meta charges INR 0.8631 if it puts a message in the `marketing` category.
 
@@ -403,7 +403,7 @@ Notes with `ste: true` must pass with no error. Notes that quote outside text ha
 
 | # | Question | Who | Needed by |
 |---|---|---|---|
-| 1 | What do the scope, the end date and the account that pays of the coupon show in `Billing > Credits`? Which new project holds this build? Do not paste keys. | Developer | Wed 2 Dec, tonight |
+| 1 | Partly answered on 2 Dec: the coupon is ₹9,244.13 (USD 100), valid from 1 Dec 2026 to 1 Jan 2027, at list prices. Its scope says "certain usage". Does it cover the Agent Platform Live API? Which new project holds this build? | Developer and organisers | Wed 2 Dec, tonight |
 | 2 | What must the prototype stage contain, and at what hour is the deadline on 6 Dec? | Organisers | Wed 2 Dec |
 | 3 | What counts as Gemini Enterprise usage for a voice agent? Does a key from AI Studio count? Is ADK or an app registration required? | Organisers | Fri 4 Dec, 12:00 |
 | 4 | Which Google account signs in to the Gemini Enterprise app, and does it hold the Admin role on the project? | Developer | Wed 2 Dec, tonight |
