@@ -129,6 +129,16 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-02 (live call through our server, real Gemini): `node scripts/live-check.mjs` starts server.js with
+  LIVE_CALLS=1, gets a ticket for Ramesh (hi), opens /live as the page does, waits for the opening, then plays the
+  Spike 1 Hindi promise clip. **PASS:** 88 audio chunks of the opening; heard "30 तारीख तक कर देंगे।"; the gate recorded
+  2026-11-30 on the buyer's own words; Gemini then said "ठीक है, हमने 30 November को नोट कर लिया है। धन्यवाद!"; first
+  reply audio 665 ms after the clip's 1.2 s silence pad; last usage message USD 0.0031. The first run found a real bug:
+  the SDK rewrites the tool declarations in place, and the frozen core data threw ("Cannot assign to read only
+  property 'parameters'"); the adapter now hands the SDK a structuredClone (a fake-SDK test, red first). Build steps
+  1 to 4, each red first: the gate reads Devanagari and Tamil (5 tests), the live-call core (8), the relay (9), the
+  server wiring (5), the adapter (1); `npm test` **192/192**. Not done yet: the browser client and the app hook. No
+  reviewer has looked at this code: the session cost hook stops subagents.
 - 2026-12-02 (the two guards): `scripts/arch-scan.mjs` with `test/architecture.test.js` (18 tests), and
   `test/static-serving.test.js` (5 tests); `npm run check:arch` added. Red first: the architecture tests ran against
   an empty skeleton (17 of 18 failed on rule assertions); the static guard failed with `/src/audio.js` removed from
