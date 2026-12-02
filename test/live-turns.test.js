@@ -1,0 +1,174 @@
+// The live call on the buyer's phone: one pure function over the events of the /live socket. The main fixture is a
+// real Gemini recording (Spike 1, run 1) replayed through the relay, so the events have the shape the browser gets.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { CONTACTS, OWNER, TODAY } from '../src/lines.js';
+import { startCall } from '../src/flows.js';
+import { createRelay } from '../src/adapters/server/live-relay.js';
+import { billFromRequest } from '../src/adapters/server/live-tickets.js';
+import { applyLiveEvent, startLiveCall } from '../src/application/live-turns.js';
+
+const RUN1 = JSON.parse(readFileSync(new URL('../spikes/spike1/recorded/agent-platform-run1.json', import.meta.url), 'utf8'));
+const REQUEST = Object.freeze({ billId: 'b-ramesh', contactId: 'ramesh', amount: 40000, billDate: '2026-10-12',
+  promisedDate: null, language: 'hi' });
+const CTX = billFromRequest(REQUEST, { contacts: CONTACTS, owner: OWNER, today: TODAY }).ctx;
+// In Spike 1 the buyer spoke first. Through the relay, Gemini always opens the call, so the fixture puts an opening
+// in front: its words in two pieces, then the end of the turn.
+const OPENING = [
+  { serverContent: { outputTranscription: { text: 'नमस्ते रमेश जी, ' } } },
+  { serverContent: { outputTranscription: { text: 'मैं KaasuPesu बोल रहा हूँ।' } } },
+  { serverContent: { turnComplete: true } },
+];
+const START_MS = 1000; // performance.now() when the owner confirms the call
+const PROMISE = Object.freeze({ type: 'promise', billId: 'b-ramesh', date: '2026-11-30' });
+
+// What the browser receives: the relay with a fake socket and session, fed the recorded Gemini messages.
+async function wireEvents(messages) {
+  const sent = [];
+  const socket = { send: (text) => sent.push(JSON.parse(text)), close: () => {}, on: () => {} };
+  const session = { sendToolResponse() {}, sendRealtimeInput() {}, sendClientContent() {}, close() {} };
+  let nextTimer = 0;
+  const timers = { set: () => { nextTimer += 1; return nextTimer; }, clear: () => {} };
+  let callbacks = null;
+  const connect = async (setup, given) => { callbacks = given; return session; };
+  createRelay({ connect, today: TODAY, timers })(socket, CTX);
+  await new Promise((resolve) => setImmediate(resolve));
+  messages.forEach((message) => callbacks.onmessage(message));
+  return sent;
+}
+
+const newCall = () => startLiveCall(CTX, { now: START_MS, callTime: '20 Nov, 4:05 pm' });
+// The events in order, one second apart, starting a second after `from`.
+const play = (call, events, from = START_MS) => events
+  .reduce((current, event, i) => applyLiveEvent(current, event, from + (i + 1) * 1000), call);
+const opened = () => play(newCall(), [{ type: 'ready' }, { type: 'turnComplete' }]);
+const spoken = (call) => call.turns.filter((turn) => !turn.line).map((turn) => [turn.who, turn.text]);
+
+function deepFreeze(value) {
+  if (value && typeof value === 'object') Object.values(value).forEach(deepFreeze);
+  return Object.freeze(value);
+}
+
+test('a recorded call: the opening once, the words of the buyer, the tool result and a promise for 30 November', async () => {
+  const events = (await wireEvents([...OPENING, ...RUN1])).filter((event) => event.type !== 'audio');
+  const call = play(newCall(), [...events, { type: 'ended', reason: 'hangup' }]);
+  assert.deepEqual(call.turns.filter((turn) => turn.line).map((turn) => turn.line.text),
+    startCall(CTX).replies.map((line) => line.text), 'the opening shows once, as the fixed lines with their gloss');
+  assert.deepEqual(spoken(call), [
+    ['buyer', '30 तारीख तक कर देंगे।'],
+    ['tool', 'record_promise → recorded (30 November)'],
+    ['agent', 'ठीक है, मैंने आपकी बात नोट कर ली'],
+    ['buyer', 'रुकिए, मेरी बात सुनिए।'],
+    ['agent', 'जी, बताइए। मैं सुन रहा हूँ।'],
+  ]);
+  assert.equal(call.turns.find((turn) => turn.who === 'agent' && !turn.line).cut, true, 'the buyer cut in');
+  const promiseWords = call.turns.find((turn) => turn.who === 'buyer');
+  assert.equal(call.state.outcome, 'promised');
+  assert.equal(call.state.promisedDate, '2026-11-30');
+  assert.deepEqual(call.state.keyMoment, { label: 'Promise', at: promiseWords.at });
+  assert.equal(call.state.ended, true);
+  assert.equal(call.live.closing, false, 'a confirmation the buyer cut into does not hang up');
+});
+
+test('after a promise, the confirmation that ends without a cut-in asks to hang up', () => {
+  const confirming = play(opened(), [
+    { type: 'heard', text: '30 तारीख तक कर देंगे।' },
+    { type: 'tool', name: 'record_promise', response: { result: 'recorded', date: '2026-11-30', say_date: '30 November' } },
+    PROMISE,
+    { type: 'said', text: 'ठीक है, 30 November ' },
+  ], START_MS + 2000);
+  assert.equal(confirming.live.closing, false, 'not while KaasuPesu still speaks');
+  const done = applyLiveEvent(confirming, { type: 'turnComplete' }, START_MS + 9000);
+  assert.equal(done.live.closing, true);
+  assert.deepEqual(spoken(done).at(-1), ['agent', 'ठीक है, 30 November']);
+});
+
+test('a turn that ends with nothing said after the promise does not hang up', () => {
+  const call = play(opened(), [{ type: 'heard', text: '30 tak' }, PROMISE, { type: 'turnComplete' }], START_MS + 2000);
+  assert.equal(call.live.closing, false);
+  assert.equal(call.live.confirming, true, 'the next turn with words is the confirmation');
+});
+
+test('what Gemini says comes in pieces and becomes one turn when the turn ends, so the screen redraws once', () => {
+  const before = opened();
+  const speaking = play(before, [{ type: 'said', text: 'जी, बताइए। मैं ' }, { type: 'said', text: 'सुन रहा हूँ।' }], START_MS + 2000);
+  assert.equal(speaking.turns, before.turns, 'the turns are the same list until the turn ends');
+  const ended = applyLiveEvent(speaking, { type: 'turnComplete' }, START_MS + 9000);
+  assert.deepEqual(spoken(ended), [['agent', 'जी, बताइए। मैं सुन रहा हूँ।']]);
+});
+
+test('the words of the buyer in pieces join into one turn', () => {
+  const call = play(opened(), [{ type: 'heard', text: '30 तारीख ' }, { type: 'heard', text: 'तक कर देंगे।' }], START_MS + 2000);
+  assert.deepEqual(spoken(call), [['buyer', '30 तारीख तक कर देंगे।']]);
+});
+
+test('if the buyer cuts into the opening, what KaasuPesu says next shows as a new turn', () => {
+  const call = play(newCall(), [{ type: 'ready' }, { type: 'said', text: 'नमस्ते ' }, { type: 'interrupted' },
+    { type: 'turnComplete' }, { type: 'heard', text: 'हाँ बोलिए' }, { type: 'said', text: 'जी, मैं KaasuPesu हूँ।' },
+    { type: 'turnComplete' }]);
+  assert.deepEqual(spoken(call), [['buyer', 'हाँ बोलिए'], ['agent', 'जी, मैं KaasuPesu हूँ।']]);
+});
+
+test('only a promise event for this bill with an ISO date records a promise; a tool result alone never does', () => {
+  const call = play(opened(), [{ type: 'heard', text: '30 tak' }], START_MS + 2000);
+  const recordedTool = { type: 'tool', name: 'record_promise', response: { result: 'recorded', date: '2026-11-30' } };
+  assert.equal(applyLiveEvent(call, recordedTool, START_MS + 9000).state.outcome, null);
+  assert.equal(applyLiveEvent(call, { ...PROMISE, date: '30 Nov' }, START_MS + 9000), call);
+  assert.equal(applyLiveEvent(call, { ...PROMISE, billId: 'b-other' }, START_MS + 9000), call);
+  assert.equal(applyLiveEvent(call, PROMISE, START_MS + 9000).state.promisedDate, '2026-11-30');
+});
+
+test('a tool result that is not recorded shows why', () => {
+  const tool = { type: 'tool', name: 'record_promise', response: { result: 'not_recorded', intent: 'vague' } };
+  assert.deepEqual(spoken(applyLiveEvent(opened(), tool, START_MS + 9000)), [['tool', 'record_promise → not recorded (vague)']]);
+});
+
+test('the call ends once, and nothing after that changes it', () => {
+  const ended = play(opened(), [{ type: 'ended', reason: 'idle' }], START_MS + 2000);
+  assert.equal(ended.state.ended, true);
+  assert.equal(ended.state.phase, 'ended');
+  assert.equal(ended.live.endReason, 'idle');
+  for (const event of [{ type: 'heard', text: 'hello' }, PROMISE, { type: 'ended', reason: 'closed' }]) {
+    assert.equal(applyLiveEvent(ended, event, START_MS + 9000), ended);
+  }
+});
+
+test('the cost and the reply gaps are kept for the end of the call, and bad numbers are dropped', () => {
+  const call = play(opened(), [{ type: 'usage', usd: 0.0031 }, { type: 'usage', usd: null }, { type: 'usage', usd: -1 },
+    { type: 'latency', ms: 812.4 }, { type: 'latency', ms: -5 }, { type: 'latency', ms: 'slow' }], START_MS + 2000);
+  assert.equal(call.live.usd, 0.0031);
+  assert.deepEqual(call.live.gaps, [812]);
+});
+
+test('an error shows on the screen, and the call goes on until it ends', () => {
+  const call = applyLiveEvent(opened(), { type: 'error', message: 'Gemini Live reported an error' }, START_MS + 9000);
+  assert.equal(call.live.error, 'Gemini Live reported an error');
+  assert.equal(call.state.ended, false);
+});
+
+test('times count from when Gemini answers, and the opening lines appear then', () => {
+  const call = newCall();
+  assert.deepEqual(call.turns, [], 'nothing shows while the call connects');
+  const ready = applyLiveEvent(call, { type: 'ready' }, 6000);
+  assert.equal(ready.turns.length, startCall(CTX).replies.length);
+  assert.ok(ready.turns.every((turn) => turn.who === 'agent' && turn.at === 0));
+  assert.equal(applyLiveEvent(ready, { type: 'heard', text: 'haan' }, 13400).turns.at(-1).at, 7);
+});
+
+test('a scripted call, audio and an unknown event change nothing', () => {
+  const scripted = { ...newCall(), live: null };
+  assert.equal(applyLiveEvent(scripted, { type: 'heard', text: 'haan' }, START_MS), scripted);
+  const call = opened();
+  assert.equal(applyLiveEvent(call, { type: 'audio', data: 'AAAA' }, START_MS), call);
+  assert.equal(applyLiveEvent(call, { type: 'goAway' }, START_MS), call);
+  assert.equal(applyLiveEvent(call, null, START_MS), call);
+});
+
+test('the call it is given is never changed', () => {
+  const call = deepFreeze(structuredClone(newCall()));
+  assert.doesNotThrow(() => play(call, [{ type: 'ready' }, { type: 'said', text: 'x ' }, { type: 'interrupted' },
+    { type: 'turnComplete' }, { type: 'heard', text: 'haan' }, { type: 'tool', name: 'record_promise', response: {} },
+    PROMISE, { type: 'said', text: 'ok' }, { type: 'turnComplete' }, { type: 'usage', usd: 0.01 },
+    { type: 'latency', ms: 700 }, { type: 'error', message: 'x' }, { type: 'ended', reason: 'hangup' }]));
+});

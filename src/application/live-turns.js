@@ -1,0 +1,129 @@
+// The live call on the buyer's phone, as one pure function: each event from the /live socket gives a new call object.
+// The screen shows the opening lines that startCall made, with their English gloss, so the words Gemini says in the
+// opening do not show twice. After the opening, what Gemini says and hears becomes the turns. Gemini's words come in
+// pieces and become one turn when the turn ends, so the screen redraws once a turn. Only the 'promise' event of the
+// server records a promise: the rules gate on the server read it in the words of the buyer.
+import { startCall } from '../flows.js';
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_TURN_CHARS = 1000;
+const MAX_NOTE_CHARS = 60;
+const MAX_GAPS = 20;
+const MAX_GAP_MS = 60_000;
+
+const textOf = (value, max = MAX_TURN_CHARS) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const withLive = (call, patch) => ({ ...call, live: { ...call.live, ...patch } });
+
+// ctx: { bill, contact, owner, today }. `now` is the page clock in ms; the times of the turns count from 'ready'.
+export function startLiveCall(ctx, { now, callTime }) {
+  const { state, replies } = startCall(ctx);
+  return {
+    billId: ctx.bill.id, contactId: ctx.contact.id, state, startedAt: now, callTime, turns: [], summary: null, callIndex: null,
+    live: {
+      openingLines: replies, ready: false, openingDone: false, saying: '', sayingAt: 0, confirming: false, closing: false,
+      gaps: [], usd: null, error: null, endReason: null,
+    },
+  };
+}
+
+// The words KaasuPesu said so far in this turn become a turn of their own.
+function flush(call, cut) {
+  const text = textOf(call.live.saying);
+  if (!text) return call.live.saying ? withLive(call, { saying: '' }) : call;
+  const turn = { who: 'agent', text, at: call.live.sayingAt, ...(cut ? { cut: true } : {}) };
+  return { ...call, turns: [...call.turns, turn], live: { ...call.live, saying: '' } };
+}
+
+function onReady(call, event, at, now) {
+  if (call.live.ready) return call;
+  const opening = call.live.openingLines.map((line) => ({ who: 'agent', line, at: 0 }));
+  return { ...call, startedAt: now, turns: [...call.turns, ...opening], live: { ...call.live, ready: true } };
+}
+
+function onSaid(call, event, at) {
+  const piece = typeof event.text === 'string' ? event.text : '';
+  if (!piece || !call.live.openingDone) return call;
+  const saying = `${call.live.saying}${piece}`.slice(0, MAX_TURN_CHARS);
+  return withLive(call, { saying, sayingAt: call.live.saying ? call.live.sayingAt : at });
+}
+
+function onHeard(call, event, at) {
+  const text = textOf(event.text);
+  if (!text) return call;
+  const last = call.turns.at(-1);
+  const live = { ...call.live, openingDone: true };
+  if (last?.who === 'buyer') {
+    const merged = { ...last, text: `${last.text} ${text}`.slice(0, MAX_TURN_CHARS) };
+    return { ...call, turns: [...call.turns.slice(0, -1), merged], live };
+  }
+  return { ...call, turns: [...call.turns, { who: 'buyer', text, at, source: 'speech' }], live };
+}
+
+// A note on the phone for each tool result, so the tool call and the gate are visible. Replay skips it.
+function onTool(call, event, at) {
+  const response = event.response && typeof event.response === 'object' ? event.response : {};
+  const name = textOf(event.name, MAX_NOTE_CHARS) || 'tool';
+  const result = textOf(response.result, MAX_NOTE_CHARS).replace(/_/g, ' ') || 'answered';
+  const detail = textOf(response.say_date ?? response.intent, MAX_NOTE_CHARS);
+  const text = `${name} → ${result}${detail ? ` (${detail})` : ''}`;
+  return { ...call, turns: [...call.turns, { who: 'tool', text, at, silent: true }] };
+}
+
+// The key moment points at the words of the buyer that made the promise.
+function onPromise(call, event, at) {
+  if (event.billId !== call.billId || !ISO_DATE.test(String(event.date ?? ''))) return call;
+  const words = call.turns.findLast((turn) => turn.who === 'buyer');
+  const flushed = flush(call, false);
+  const keyMoment = { label: 'Promise', at: words?.at ?? at };
+  return {
+    ...flushed,
+    state: { ...call.state, outcome: 'promised', promisedDate: event.date, keyMoment },
+    live: { ...flushed.live, confirming: true },
+  };
+}
+
+// The buyer cut in: what KaasuPesu said so far stays, marked as cut. A cut confirmation never hangs up.
+const onInterrupted = (call) => withLive(flush(call, true), { openingDone: true, confirming: false });
+
+// After a promise, the first turn with words is the confirmation; when it ends without a cut-in, the call can close.
+function onTurnComplete(call) {
+  const closing = call.live.confirming && Boolean(textOf(call.live.saying));
+  return withLive(flush(call, false), {
+    openingDone: true, confirming: call.live.confirming && !closing, closing: call.live.closing || closing,
+  });
+}
+
+function onUsage(call, event) {
+  const { usd } = event;
+  return typeof usd === 'number' && Number.isFinite(usd) && usd >= 0 ? withLive(call, { usd }) : call;
+}
+
+function onLatency(call, event) {
+  const { ms } = event;
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0 || ms > MAX_GAP_MS) return call;
+  return withLive(call, { gaps: [...call.live.gaps, Math.round(ms)].slice(-MAX_GAPS) });
+}
+
+const onError = (call, event) => withLive(call, { error: textOf(event.message, 200) || 'The live call reported an error.' });
+
+function onEnded(call, event) {
+  const flushed = flush(call, false);
+  return {
+    ...flushed,
+    state: { ...call.state, phase: 'ended', ended: true },
+    live: { ...flushed.live, endReason: textOf(event.reason, MAX_NOTE_CHARS) || 'ended' },
+  };
+}
+
+const HANDLERS = Object.freeze({
+  ready: onReady, said: onSaid, heard: onHeard, tool: onTool, promise: onPromise, interrupted: onInterrupted,
+  turnComplete: onTurnComplete, usage: onUsage, latency: onLatency, error: onError, ended: onEnded,
+});
+
+// One event in, a new call out. An event that changes nothing gives back the same call, so the page skips a redraw.
+export function applyLiveEvent(call, event, now) {
+  const handler = Object.hasOwn(HANDLERS, String(event?.type)) ? HANDLERS[event.type] : null;
+  if (!call?.live || call.state.ended || !handler) return call;
+  const at = Math.max(0, Math.round((now - call.startedAt) / 1000)) || 0;
+  return handler(call, event, at, now);
+}
