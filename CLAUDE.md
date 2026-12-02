@@ -120,6 +120,11 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-02 (first push): at the owner's "push it", the private repo `Nithish7680/kaasupesu-gemini` was made and
+  `main` pushed. GitHub shows PRIVATE with default branch `main`, and the remote `main` equals the local `9129658`.
+  Before the push: `npm test` **144/144**, `npm run check:vault` **6/6**, STACK.md 0 STE errors; no key-shaped string
+  in tracked files; `docs/private/`, `deck/`, `.env` and the spike clips and output are not tracked; the word
+  "employer" appears nowhere in the history.
 - 2026-12-02 (Spike 1 script, tested offline): `spikes/spike1/` holds `spike1.mjs` (115 lines), `make-clips.sh` and
   `fake-live-server.mjs`. Its own `package.json` pins `@google/genai` 3.6.1 and `ws` 8.23.1 exactly, so the root stays
   install-free. The calls match the SDK's type definitions (`Behavior.BLOCKING`, `sendRealtimeInput`,
