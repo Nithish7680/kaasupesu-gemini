@@ -1,0 +1,392 @@
+[
+ {
+  "setupComplete": {
+   "sessionId": "d67616df-1d91-428a-ba95-d4bfb6a7bf80"
+  }
+ },
+ {
+  "voiceActivity": {
+   "voiceActivityType": "ACTIVITY_START",
+   "audioOffset": "0.200s"
+  }
+ },
+ {
+  "serverContent": {
+   "inputTranscription": {
+    "text": "30 तारीख तक कर देंगे।"
+   }
+  }
+ },
+ {
+  "voiceActivity": {
+   "voiceActivityType": "ACTIVITY_END",
+   "audioOffset": "2.760s"
+  }
+ },
+ {
+  "serverContent": {}
+ },
+ {
+  "toolCall": {
+   "functionCalls": [
+    {
+     "name": "record_promise",
+     "args": {
+      "buyer_quote": "30 तारीख तक कर देंगे।"
+     },
+     "id": "fc_13122748844522202683"
+    }
+   ]
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "AAA="
+      }
+     }
+    ]
+   },
+   "outputTranscription": {
+    "text": "Thik hai, maine aapka "
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<7680 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<12800 base64 chars>"
+      }
+     }
+    ]
+   },
+   "outputTranscription": {
+    "text": "vaada note kar liya"
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "voiceActivity": {
+   "voiceActivityType": "ACTIVITY_START",
+   "audioOffset": "3.080s"
+  }
+ },
+ {
+  "serverContent": {
+   "interrupted": true
+  }
+ },
+ {
+  "serverContent": {
+   "turnComplete": true
+  },
+  "usageMetadata": {
+   "responseTokenCount": 73,
+   "responseTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 39
+    },
+    {
+     "modality": "AUDIO",
+     "tokenCount": 34
+    }
+   ],
+   "promptTokenCount": 375,
+   "promptTokensDetails": [
+    {
+     "modality": "AUDIO",
+     "tokenCount": 92
+    },
+    {
+     "modality": "TEXT",
+     "tokenCount": 283
+    }
+   ],
+   "thoughtsTokenCount": 181,
+   "totalTokenCount": 629
+  }
+ },
+ {
+  "serverContent": {
+   "inputTranscription": {
+    "text": "Rukiye, meri baat suniye."
+   }
+  }
+ },
+ {
+  "voiceActivity": {
+   "voiceActivityType": "ACTIVITY_END",
+   "audioOffset": "5.600s"
+  }
+ },
+ {
+  "serverContent": {}
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "AAA="
+      }
+     }
+    ]
+   },
+   "outputTranscription": {
+    "text": "Ji, main sun "
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<9600 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<15360 base64 chars>"
+      }
+     }
+    ]
+   },
+   "outputTranscription": {
+    "text": "raha hoon. Kahiye."
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ }
+]

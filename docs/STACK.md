@@ -112,6 +112,8 @@ If a check fails, use the rule for that check.
 
 Keep the saved frames. They become the fixture of the scripted Live session.
 
+Result on 2 Dec: all four measured checks passed in three runs in a row, in `asia-south1`. The model called the tool, stayed silent until the answer, and stopped when we cut in. `voiceActivity` messages arrived, and `toolCallCancellation` did not, because nothing needed a cancel. The transcript was Devanagari in two runs and Roman Hindi in one, so the gate must read both scripts. Each session sent one `usageMetadata` message that covered only part of the call, so the real cost comes from the cost table. The latency check started at the end of the padded clip, so the real meter needs the time when speech ends.
+
 ### Cost
 
 The list price is USD 0.005 each minute for audio in and USD 0.018 for audio out. That is about USD 0.0225 each minute if both directions bill all the time. Proactive audio is always on, so Google bills input while the model listens. Live also bills the whole context again on each turn. So the real cost is higher than the list price.
@@ -403,7 +405,7 @@ Notes with `ste: true` must pass with no error. Notes that quote outside text ha
 
 | # | Question | Who | Needed by |
 |---|---|---|---|
-| 1 | Partly answered on 2 Dec: the coupon is ₹9,244.13 (USD 100), valid from 1 Dec 2026 to 1 Jan 2027, at list prices. Its scope says "certain usage". Does it cover the Agent Platform Live API? Which new project holds this build? | Developer and organisers | Wed 2 Dec, tonight |
+| 1 | Partly answered on 2 Dec: the coupon is ₹9,244.13 (USD 100), valid from 1 Dec 2026 to 1 Jan 2027, at list prices. Its scope says "certain usage". The project is `kaasupesu-gemini`. Does the credit cover the Agent Platform Live API? The cost table answers it on 3 Dec. | Developer | Thu 3 Dec |
 | 2 | What must the prototype stage contain, and at what hour is the deadline on 6 Dec? | Organisers | Wed 2 Dec |
 | 3 | What counts as Gemini Enterprise usage for a voice agent? Does a key from AI Studio count? Is ADK or an app registration required? | Organisers | Fri 4 Dec, 12:00 |
 | 4 | Which Google account signs in to the Gemini Enterprise app, and does it hold the Admin role on the project? | Developer | Wed 2 Dec, tonight |

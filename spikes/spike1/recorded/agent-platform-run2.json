@@ -1,0 +1,378 @@
+[
+ {
+  "setupComplete": {
+   "sessionId": "13c7b7ee-26d6-45e4-9e8c-ba6b996792a0"
+  }
+ },
+ {
+  "voiceActivity": {
+   "voiceActivityType": "ACTIVITY_START",
+   "audioOffset": "0.200s"
+  }
+ },
+ {
+  "serverContent": {
+   "inputTranscription": {
+    "text": "30 तारीख तक कर देंगे।"
+   }
+  }
+ },
+ {
+  "voiceActivity": {
+   "voiceActivityType": "ACTIVITY_END",
+   "audioOffset": "2.760s"
+  }
+ },
+ {
+  "serverContent": {}
+ },
+ {
+  "toolCall": {
+   "functionCalls": [
+    {
+     "name": "record_promise",
+     "args": {
+      "buyer_quote": "30 तारीख तक कर देंगे"
+     },
+     "id": "fc_3270634712127592232"
+    }
+   ]
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "AAA="
+      }
+     }
+    ]
+   },
+   "outputTranscription": {
+    "text": "ठीक है, मैं इसे "
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<17920 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   },
+   "outputTranscription": {
+    "text": "नोट कर लेता हूँ।"
+   }
+  }
+ },
+ {
+  "voiceActivity": {
+   "voiceActivityType": "ACTIVITY_START",
+   "audioOffset": "3.080s"
+  }
+ },
+ {
+  "serverContent": {
+   "interrupted": true
+  }
+ },
+ {
+  "serverContent": {
+   "turnComplete": true
+  },
+  "usageMetadata": {
+   "responseTokenCount": 69,
+   "responseTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 36
+    },
+    {
+     "modality": "AUDIO",
+     "tokenCount": 33
+    }
+   ],
+   "promptTokenCount": 356,
+   "promptTokensDetails": [
+    {
+     "modality": "AUDIO",
+     "tokenCount": 92
+    },
+    {
+     "modality": "TEXT",
+     "tokenCount": 264
+    }
+   ],
+   "thoughtsTokenCount": 154,
+   "totalTokenCount": 579
+  }
+ },
+ {
+  "serverContent": {
+   "inputTranscription": {
+    "text": "रुकिए, मेरी बात सुनिए।"
+   }
+  }
+ },
+ {
+  "voiceActivity": {
+   "voiceActivityType": "ACTIVITY_END",
+   "audioOffset": "5.600s"
+  }
+ },
+ {
+  "serverContent": {}
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<4480 base64 chars>"
+      }
+     }
+    ]
+   },
+   "outputTranscription": {
+    "text": "जी, बताइए। मैं "
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<15360 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   },
+   "outputTranscription": {
+    "text": "सुन रहा हूँ।"
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "serverContent": {
+   "modelTurn": {
+    "parts": [
+     {
+      "inlineData": {
+       "mimeType": "audio/pcm;rate=24000",
+       "data": "<10240 base64 chars>"
+      }
+     }
+    ]
+   }
+  }
+ }
+]

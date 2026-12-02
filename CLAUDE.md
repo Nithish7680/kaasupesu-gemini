@@ -69,8 +69,10 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 ### Open (needed from the owner; the full list is "Open decisions" in `docs/STACK.md`)
 1. The coupon (read 2 Dec in `Billing > Credits` on the owner's billing account): ₹9,244.13 (USD 100), one-time,
    1 Dec 2026 to 1 Jan 2027, at list prices, usage scope "Certain usage; see the terms of the promotion". Still open:
-   does it cover the Agent Platform Live API? Spike 1 answers it a day later in the cost table. Also a new Google
-   Cloud project made for this build (the active `gcloud` project today was not made for it).
+   does it cover the Agent Platform Live API? Check the cost table on 3 Dec for the Spike 1 calls. The project is
+   `kaasupesu-gemini` (under the owner's organization, billing linked, Vertex AI enabled). `gcloud` uses the profile
+   `kaasupesu`, and the application-default login is the same account. Budgets: alerts on the project (₹9,244), a
+   Vertex AI spend cap (₹7,400; alerts fixed at 50/80/100%), and alerts on the whole billing account (₹10,000).
 2. The prototype-stage page: what is submitted, and the exact deadline hour on 6 Dec (the email text was cut off).
 3. The Saturday slot: the Gemini Enterprise text agent, or one real phone call to the owner's own phone.
 4. Done 2 Dec: the private repo `Nithish7680/kaasupesu-gemini`. Each later push still needs "push it".
@@ -122,6 +124,16 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-02 (Spike 1 on Google, 3 runs): with Vertex AI enabled on `kaasupesu-gemini` and the application-default
+  login on the project's account, `node spike1.mjs agent-platform` in `asia-south1` passed all four measured checks
+  three runs in a row (exit 0 each). The model called `record_promise` with `BLOCKING`, sent 0 audio chunks until our
+  tool response, then confirmed in Hindi; `serverContent.interrupted` arrived on the cut-in; `voiceActivity` messages
+  arrive on this path (no `toolCallCancellation`: nothing was cancelled). Input transcripts were exact; the script was
+  Devanagari in runs 1 and 2 and Roman Hindi in run 3, so the gate must read both. **Caveats:** the latency figure
+  (20 to 105 ms) is measured from the end of the 1.2 s silence pad, not from the end of speech, so only an upper bound
+  of about 1.3 s is known. Each session sent one `usageMetadata` (audio in 92, out 30 to 34, total 560 to 629 tokens)
+  that covers only part of the call, so cost per call comes from the Billing cost table (check 3 Dec, with the credit
+  coverage). The three recordings (audio bytes replaced by length markers) are in `spikes/spike1/recorded/`.
 - 2026-12-02 (coupon): `Billing > Credits` lists the hackathon credit at ₹9,244.13 (100% remaining), one-time, from
   1 Dec 2026 to 1 Jan 2027, at list prices. Its usage scope reads "Certain usage; see the terms of the promotion for
   details", so the console does not say whether the Agent Platform Live API is covered. The credit ID is not
