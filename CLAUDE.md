@@ -74,7 +74,10 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
    `kaasupesu`, and the application-default login is the same account. Budgets: alerts on the project (₹9,244), a
    Vertex AI spend cap (₹7,400; alerts fixed at 50/80/100%), and alerts on the whole billing account (₹10,000).
 2. The prototype-stage page: what is submitted, and the exact deadline hour on 6 Dec (the email text was cut off).
-3. The Saturday slot: the Gemini Enterprise text agent, or one real phone call to the owner's own phone.
+3. Decided 2 Dec: the Saturday slot is one real phone call to the owner's own phone (Twilio Media Streams into the
+   relay). Spike 2 and the Gemini Enterprise text agent are roadmap. Before Friday evening the owner needs a Twilio
+   account upgraded from the trial (about USD 20 of own money, an estimate), India on in its voice geo permissions,
+   and one voice number as the caller ID. See "Phone call" in `docs/STACK.md`.
 4. Done 2 Dec: the private repo `Nithish7680/kaasupesu-gemini`. Each later push still needs "push it".
 
 ## What the event page says (read 29 Nov 2026)

@@ -34,9 +34,9 @@ Three facts are still open. We do not know what the USD 100 coupon pays for. We 
 | Text model (optional) | One Flash-Lite constant. See the note below this table. | It reads the owner's note and writes the call summary. The rules stay as the fallback. | About USD 1 |
 | Host | One Cloud Run service in `asia-south1`. Flags: `--port=8787 --timeout=3600 --max-instances=1`. The relay also runs on a laptop for the video. | Cloud Run documents WebSockets for up to 60 minutes. | About USD 3 |
 | Session guard | A one-use signed ticket, valid for 60 seconds. An Origin list. A limit for each address. A daily cost limit. | No Google credential reaches the browser. | USD 0 |
-| Telephony | A hook only. One test call to the developer's own phone, if the developer picks it. | A mock backend is allowed. Carrier fees cannot come from credits. | Own money |
+| Telephony | One real test call to the developer's own phone on Sat 5 Dec, through Twilio Media Streams into the same relay. The developer picked it on 2 Dec. | The feedback asks for live hooks. Carrier fees cannot come from credits. | Own money, about USD 20 (estimate) |
 | WhatsApp | A simulated bill and an append-only log. Optional: one real send to the developer's own number. | A simulated send is allowed. The test number is free. | USD 0 |
-| Gemini Enterprise app | An optional text-only agent in Node: ADK for TypeScript and its `toA2a` function. | The app takes text agents only. A live voice agent cannot register there. | USD 0 to 30, own money |
+| Gemini Enterprise app | Roadmap. The developer picked the phone call on 2 Dec, so Spike 2 does not run. | The app takes text agents only. A live voice agent cannot register there. | USD 0 |
 | Architecture | Four folders, two edges and one import rule. Two tests enforce it. | A reader sees the dependency rule in the folder tree. | USD 0 |
 | Tests | `node:test` at the root. A scripted Live session. Three browser tests in `e2e/`. | The root stays free of test packages. | USD 0 |
 | Notes | An Obsidian vault in this repository. | See [decision 0001](decisions/0001-vault-architecture.md). | USD 0 |
@@ -237,6 +237,8 @@ Production use of WhatsApp for debt collection needs a policy check first. Meta 
 
 ## Gemini Enterprise
 
+Decided on 2 Dec: the developer picked the phone call for Saturday. So Spike 2 does not run, and the front door is on the roadmap. The plan below stays for later.
+
 The Gemini Enterprise app is a web app where staff talk to registered agents in text. Google's `agents-cli` publish skill says it does not support live voice agents. So the buyer call stays on the relay. A text agent can register, and we call it the front door.
 
 The front door has three tools: `list_overdue_bills`, `get_bill` and `start_chase`. It has no ledger. It calls an internal route of the relay. The relay checks the Google ID token itself, because Cloud Run does not check an ID token on a public service.
@@ -256,6 +258,20 @@ The idea form said "ADK agent registered in Gemini Enterprise". That changes, be
 
 The README carries a card with four parts: Build, Scale, Govern and Optimize. It names only what the code does. It makes no Agent Gateway claim. It says Model Armor covers text only. Judges cannot sign in to the app. So the front door gets about 12 seconds of video, and the README carries the rest.
 
+## Phone call
+
+The developer picked one real phone call for Saturday. The call goes from Twilio to the developer's own phone, never to a real buyer.
+
+Before 18:00 on Fri 4 Dec, the developer does these steps.
+
+1. Make a Twilio account and upgrade it from the trial. Our research says the trial blocks the audio stream.
+2. In the voice geo permissions of Twilio, turn on India.
+3. Buy one Twilio number with voice. It is the caller ID.
+
+The relay gets one new adapter. Twilio Media Streams sends 8 kHz mu-law audio to the relay over a WebSocket. The adapter converts it to 16 kHz PCM for Gemini, and it converts the 24 kHz audio of Gemini back to 8 kHz mu-law. On `interrupted`, the adapter sends Twilio a `clear` message, so the phone stops the old audio. The rules gate, the tools and the cost meter do not change.
+
+Twilio needs a public `wss` address, so the call uses the Cloud Run relay that we deploy on Friday. Call only between 10:00 and 21:00 IST. The first line of the call says that an AI assistant calls. If the phone does not ring by 12:30 on Saturday, stop.
+
 ## Order of work
 
 | Day | Work | Check |
@@ -263,19 +279,18 @@ The README carries a card with four parts: Build, Scale, Govern and Optimize. It
 | Wed 2 Dec, from 17:00 | Spike 1. Spike 2. Budget alerts. The email to the organisers. Decision 0002. No feature code. | Spike 1 passes, or the flip rule applies. |
 | Thu 3 Dec | The two guards, each as a test that fails first. The pure core. A thin end-to-end call with the SDK adapter. Identity, secrets, tenant id, typed tools and exact pins. | `npm test` passes. The thin call works by 21:00. |
 | Fri 4 Dec | Hindi, Tamil and code-switched speech. Barge-in. Noise. The 24-case evaluation. The real WhatsApp send, if picked. Then the audit log, the meter, idempotency, data rules and `deploy.sh`. | At 18:00 all five must-shows pass in one recorded run. If not, drop the hooks. |
-| Sat 5 Dec | The front door box, or the phone call. Then the five docs that judges read, in STE, the video and two LinkedIn posts. | `ste-check` reports 0 errors. The video plays in a private window. |
+| Sat 5 Dec | The phone call, 07:00 to 12:30 IST. Then the five docs that judges read, in STE, the video and two LinkedIn posts. | `ste-check` reports 0 errors. The video plays in a private window. |
 | Sun 6 Dec | Freeze at 12:00 IST. Final evaluation. A fresh-clone test. A secret scan. Submit before the cut-off hour. | The checklist is complete. Push only when told "push it". |
 
 Cut in this order if time runs out. Stop at the first cut that frees enough time.
 
-1. The front door.
-2. The phone call.
-3. The real WhatsApp send.
-4. The text model. Keep the rules path.
-5. The extra dev tools. Keep the two guards.
-6. The public link. Demo from the laptop relay and the video.
-7. The replay screen.
-8. The browser tests, down to one.
+1. The phone call.
+2. The real WhatsApp send.
+3. The text model. Keep the rules path.
+4. The extra dev tools. Keep the two guards.
+5. The public link. Demo from the laptop relay and the video.
+6. The replay screen.
+7. The browser tests, down to one.
 
 Never cut these items.
 
@@ -395,8 +410,7 @@ Notes with `ste: true` must pass with no error. Notes that quote outside text ha
 
 - The organisers state in an email that they require ADK or app registration. Then the front door becomes committed and moves to Thursday. Python is still not needed.
 - The organisers state that the voice agent itself must use ADK. Then ADK becomes a second adapter, TypeScript first.
-- Spike 2 fails. Then the front door becomes roadmap, and the README says so.
-- The developer says live telephony is mandatory. Then the Saturday slot goes to one Twilio call, and the front door moves to the roadmap.
+- Twilio cannot ring the developer's phone by 12:30 on Sat 5 Dec. Then the phone call moves to the roadmap, and the demo shows the browser call only.
 - Spike 1 fails on the Agent Platform and passes on the Developer API. Then only the access path changes.
 - The relay adds more than about 300 ms to the first audio, against a direct connection. Then we review browser-direct tokens. We give up the keyless identity story.
 - Hindi or Tamil quality on `gemini-3.8-live` is poor. Then change the model constant before the architecture.
@@ -409,7 +423,7 @@ Notes with `ste: true` must pass with no error. Notes that quote outside text ha
 | 2 | What must the prototype stage contain, and at what hour is the deadline on 6 Dec? | Organisers | Wed 2 Dec |
 | 3 | What counts as Gemini Enterprise usage for a voice agent? Does a key from AI Studio count? Is ADK or an app registration required? | Organisers | Fri 4 Dec, 12:00 |
 | 4 | Which Google account signs in to the Gemini Enterprise app, and does it hold the Admin role on the project? | Developer | Wed 2 Dec, tonight |
-| 5 | The Saturday slot: the front door, or one real phone call to your own phone? | Developer | Fri 4 Dec, 12:00 |
+| 5 | Decided on 2 Dec: the Saturday slot is one real phone call to the developer's own phone. Spike 2 and the front door move to the roadmap. | Developer | Done |
 | 6 | Is there a personal Meta test app and number for the one real WhatsApp send? | Developer | Fri 4 Dec |
 | 7 | Decided on 2 Dec: a private GitHub repository on the `Nithish7680` account. Each push needs the words "push it". | Developer | Done |
 | 8 | Keep the old OpenAI, ElevenLabs and Wispr path as the keyless fallback? The default is yes, and we do not extend it. | Developer | Thu 3 Dec |
