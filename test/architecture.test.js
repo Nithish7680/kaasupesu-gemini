@@ -97,10 +97,12 @@ test('a file over 800 lines fails, and public/app.js may keep 867 lines but not 
   assert.deepEqual(rulesOf({ 'public/app.js': linesOf(868) }), ['size']);
 });
 
+// This test passes its own map, so it keeps passing while files move and the live TRANSITION map empties.
 test('a flat src file needs a TRANSITION entry, and a stale entry is reported', () => {
-  assert.equal(layerOf('src/lines.js'), 'domain');
+  const transition = { 'src/x.js': 'domain' };
+  assert.equal(layerOf('src/x.js', transition), 'domain');
   assert.deepEqual(rulesOf({ 'src/new.js': '' }), ['unknown-layer']);
-  assert.ok(staleTransitions(new Map()).length > 0);
+  assert.deepEqual(staleTransitions(new Map(), transition).map((violation) => violation.rule), ['transition-stale']);
 });
 
 test('the real repo follows every rule today', () => {

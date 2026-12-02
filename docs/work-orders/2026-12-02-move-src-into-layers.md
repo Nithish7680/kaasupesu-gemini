@@ -47,7 +47,9 @@ Run these checks after each rename. Each check must pass before the commit.
 1. `npm test` reports 0 failures, and the count stays at 167 or more.
 2. `npm run check:arch` reports 0 violations.
 3. `npm run check:vault` passes.
-4. `git grep` finds the old path only in the stale notes `docs/ARCHITECTURE.md` and `docs/ENGINEERING.md`.
+4. `git grep` finds the old path only in `docs/ARCHITECTURE.md`, `docs/ENGINEERING.md` and `test/static-serving.test.js`.
+
+The two notes are stale and name the paths in code spans only. Keep `/src/ai.js` in the 404 list of `test/static-serving.test.js`: server code must never be served, before or after the move.
 
 ## Result
 
