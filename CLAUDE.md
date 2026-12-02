@@ -124,6 +124,16 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-02 (the two guards): `scripts/arch-scan.mjs` with `test/architecture.test.js` (18 tests), and
+  `test/static-serving.test.js` (5 tests); `npm run check:arch` added. Red first: the architecture tests ran against
+  an empty skeleton (17 of 18 failed on rule assertions); the static guard failed with `/src/audio.js` removed from
+  `STATIC` (`/src/audio.js -> 404`), and server.js was restored exactly (`git diff --exit-code`). The architecture
+  tests also caught a scanner bug (the name in `import WebSocket from 'ws'` counted as the browser global); fixed.
+  Mutation check: a forbidden import in a copy of `src/lines.js` gives a layer and a cycle violation. Real repo:
+  7 files, 0 violations. `npm test` **167/167**, `check:vault` 6/6. **Not done:** the planned `tdd-guide` agents and
+  the reviewers did not run. Both agents stopped at the session cost hook before writing anything, so the guards were
+  written in the main session and have had no independent review yet. The file moves are a work order:
+  `docs/work-orders/2026-12-02-move-src-into-layers.md`.
 - 2026-12-02 (Spike 1 on Google, 3 runs): with Vertex AI enabled on `kaasupesu-gemini` and the application-default
   login on the project's account, `node spike1.mjs agent-platform` in `asia-south1` passed all four measured checks
   three runs in a row (exit 0 each). The model called `record_promise` with `BLOCKING`, sent 0 audio chunks until our
