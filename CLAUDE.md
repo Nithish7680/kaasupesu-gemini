@@ -142,9 +142,12 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
   (30 November)", Gemini's Hindi confirmation, the call hung up by itself, "Promise at 0:xx" in Owner chat, Bills shows
   Promised, reply gap 1.6 s (an upper bound; the clip ends with 1.2 s of silence), zero console errors, so
   `connect-src 'self'` allows the ws socket. Barge-in pass (the clip starts 1.5 s into the opening): **6/6**,
-  "interrupted" arrived and the promise was still recorded. Found: Gemini sends one usage report per turn (53 output
-  audio tokens for about 2 s of opening, then 118 for about 4 s of confirmation), so the page adds them up (the
-  barge-in call: USD 0.0028 of audio at list price); the "last usage message USD 0.0031" below covers one turn only.
+  "interrupted" arrived and the promise was still recorded. Found: Gemini sends one usage report per turn, so the page
+  adds them up. Measured on a third call (13/13 again): turn 1 had 9.96 s of audio and 255 output tokens (25.6 a
+  second), turn 2 had 3.94 s and 105 (26.6 a second), and the 600 audio input tokens of turn 2 include the context so
+  far, which each turn bills again. That call cost USD 0.0061 of audio at list price; the "last usage message USD
+  0.0031" below covers one turn only. The keyless scripted demo, extended to the WhatsApp bill, "Promise at" and Bills
+  Promised, passes 12/12.
   Not checked: echo through laptop speakers (one real run by the owner before the video), a real microphone, Safari
   and Firefox (the 16 kHz AudioContext is a Chrome path). No independent review ran. Not pushed.
 

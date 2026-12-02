@@ -134,8 +134,8 @@ test('the call ends once, and nothing after that changes it', () => {
   }
 });
 
-// Gemini sends one usage report per turn, and each turn is billed on its own (two live calls on 2 Dec: 53 output
-// tokens for about 2 s of opening, then 118 for about 4 s of confirmation), so the cost of the call is their sum.
+// Gemini sends one usage report per turn, and each turn is billed on its own, so the cost of the call is their sum.
+// Measured on 2 Dec: 255 output tokens for a 9.96 s opening, then 105 for a 3.94 s confirmation (about 26 a second).
 test('the cost adds up the usage report of each turn, the reply gaps are kept, and bad numbers are dropped', () => {
   const call = play(opened(), [{ type: 'usage', usd: 0.000636 }, { type: 'usage', usd: null }, { type: 'usage', usd: -1 },
     { type: 'usage', usd: 0.002142 }, { type: 'latency', ms: 812.4 }, { type: 'latency', ms: -5 },
