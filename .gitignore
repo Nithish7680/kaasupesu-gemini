@@ -1,0 +1,15 @@
+node_modules/
+.env
+.DS_Store
+coverage/
+# The submission form text, the recording plan and the pitch deck stay on the owner's machine.
+docs/submission.md
+deck/
+# Obsidian: commit only the two settings files that fix the link format and the property types.
+# The other files hold window layout, plugin data (which can hold secrets) or personal choices.
+.obsidian/*
+!.obsidian/app.json
+!.obsidian/types.json
+.trash/
+# Private notes never go public.
+docs/private/

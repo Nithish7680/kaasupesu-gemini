@@ -1,0 +1,867 @@
+// The KaasuPesu screen: owner chat, call simulator and bills. Vanilla JS over the same pure modules the tests
+// drive (src/flows.js). App data is never mutated: update() swaps in a new object and re-renders.
+// Device handles (microphone, recorder), the dictation timer and the speech queue are the only mutable pieces, by
+// necessity.
+import {
+  TODAY, OWNER, CONTACTS, BILLS, OWNER_SCRIPT, SAMPLE_REPLIES, SAMPLE_YES_NO, INTENT_LABELS,
+  ownerLines, rupees, dayMonth, shortDate,
+} from '/src/lines.js';
+import { daysBetween } from '/src/parse.js';
+import { WAV_RATE, encodeWav } from '/src/audio.js';
+import {
+  initialOwnerState, ownerStep, startCall, callStep, summarizeCall, billStatus, applyCallOutcome, formatOffset,
+} from '/src/flows.js';
+
+const MIN_RECORDING_MS = 1000; // a recording under one second counts as a failed one
+const SILENCE_SECONDS = 8; // what the "stay silent" button stands for
+const SPEECH_TIMEOUT_MS = 20000;
+const TOAST_MS = 4000;
+const WA_NOTICE_MS = 6000; // how long the WhatsApp notification stays on the buyer's phone
+const DICTATION_SEND_MS = 800; // Wispr Flow puts its transcript in the box in one go; send it once it has settled
+// Typing adds one character per input event; a dictation app such as Wispr Flow inserts the whole transcript at once.
+const DICTATED_INPUTS = new Set(['insertFromPaste', 'insertFromDrop', 'insertReplacementText']);
+const ASKED_MAX_CHARS = 300; // the server's limit for the question sent to Wispr as context
+const FREE_TEXT_STEPS = new Set(['idle', 'collecting', 'correcting', 'ready']);
+const SAMPLES_BY_PHASE = { awaitDate: SAMPLE_REPLIES, awaitBillOffer: SAMPLE_YES_NO };
+const LANGUAGE_LABEL = { hi: 'Hindi', ta: 'Tamil', en: 'English' };
+
+const $stage = document.getElementById('stage');
+const $owner = document.getElementById('owner-screen');
+const $buyer = document.getElementById('buyer-screen');
+const $buyerPhone = document.getElementById('buyer-phone');
+const $ownerLabel = document.getElementById('owner-label');
+const $buyerLabel = document.getElementById('buyer-label');
+const $ownerSub = document.getElementById('owner-sub');
+const $steps = document.getElementById('steps');
+// The five steps of the story, beside the phones, so a viewer always knows where the demo is.
+const STORY = ['The owner speaks a note', 'KaasuPesu reads it back', 'KaasuPesu calls the buyer', 'The bill goes on WhatsApp', 'The owner gets the summary'];
+const LOCK_DATE = new Date(`${TODAY}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+const STACKED = window.matchMedia('(max-width: 819px)'); // the two phones stack on a narrow screen
+const $mode = document.getElementById('mode');
+const $sound = document.getElementById('sound');
+const $toast = document.getElementById('toast');
+const $waNotice = document.getElementById('wa-notice');
+const $tabs = document.querySelectorAll('[data-tab]');
+
+let app = {
+  tab: 'owner',
+  config: { stt: false, tts: false, llm: false },
+  sound: true,
+  busy: false,
+  listening: null,
+  contacts: CONTACTS,
+  bills: BILLS,
+  chat: [{ who: 'bot', line: ownerLines.greeting() }],
+  owner: initialOwnerState(),
+  call: null,
+  openBill: null,
+};
+
+function update(patch) {
+  app = { ...app, ...patch };
+  render();
+}
+
+// --- Small helpers --------------------------------------------------------------------------------
+
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
+const contactById = (id) => app.contacts.find((c) => c.id === id);
+const billById = (id) => app.bills.find((b) => b.id === id);
+const elapsed = (call) => Math.round((performance.now() - call.startedAt) / 1000);
+const glossOf = (line) => (line.gloss && line.gloss !== line.text ? `<span class="gloss">${esc(line.gloss)}</span>` : '');
+const chip = (action, value, label) => `<button type="button" class="chip" data-action="${action}" data-value="${esc(value)}">${esc(label)}</button>`;
+
+function callClock() {
+  const time = new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+  return `${shortDate(TODAY)}, ${time.toLowerCase()}`;
+}
+
+let toastTimer = null;
+function notice(message) {
+  $toast.textContent = message;
+  $toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $toast.hidden = true; }, TOAST_MS);
+}
+
+// The notification the buyer's phone shows when KaasuPesu sends the bill on WhatsApp (simulated, like the bill).
+// It sits outside the buyer's screen, which re-renders on every change, so it drops in once and leaves on its own.
+let waNoticeTimer = null;
+function notifyWhatsApp(bill, state) {
+  $waNotice.innerHTML = `<div>
+      <p class="wa-app">WhatsApp · now</p>
+      <strong>${esc(OWNER.business)}</strong>
+      <p class="wa-msg">Bill of ₹${rupees(bill.amount)} (${dayMonth(bill.billDate)}). Pay by ${dayMonth(state.promisedDate)} with the UPI link.</p>
+    </div>
+    <span class="avatar" aria-hidden="true">${esc(initials(OWNER.business))}</span>`;
+  $waNotice.classList.add('show');
+  clearTimeout(waNoticeTimer);
+  waNoticeTimer = setTimeout(() => { $waNotice.classList.remove('show'); }, WA_NOTICE_MS);
+}
+
+async function postJson(url, body) {
+  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  return response.json();
+}
+
+async function postAudio(url, blob) {
+  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  return response.json();
+}
+
+// The AI path is optional: any failure here means "use the built-in rules".
+async function tryPost(url, body) {
+  try {
+    return await postJson(url, body);
+  } catch (err) {
+    console.warn(err.message);
+    notice('AI reading unavailable; used the built-in rules.');
+    return null;
+  }
+}
+
+// --- Speaking -------------------------------------------------------------------------------------
+
+let speechQueue = Promise.resolve();
+const ttsCache = new Map();
+
+// Eleven v4 takes one to five seconds a line, so every line's audio is asked for at once and played in turn: the next
+// line is ready while this one plays.
+function speakAll(lines) {
+  if (app.sound && app.config.tts) {
+    for (const line of lines) {
+      if (line?.speak) ttsUrl(line.speak).catch((err) => console.warn('ElevenLabs voice not ready:', err.message));
+    }
+  }
+  for (const line of lines) speechQueue = speechQueue.then(() => speakLine(line));
+  return speechQueue;
+}
+
+async function speakLine(line, force = false) {
+  if ((!app.sound && !force) || !line?.speak) return;
+  if (app.config.tts) {
+    try {
+      await playUrl(await ttsUrl(line.speak));
+      return;
+    } catch (err) {
+      console.warn('ElevenLabs voice unavailable, using the browser voice:', err.message);
+    }
+  }
+  await browserSpeak(line);
+}
+
+// ElevenLabs answers 429 (concurrent_limit_exceeded) past three requests at once on the owner's plan, so at most two
+// are in flight, in the order the lines will play; a freed slot passes straight to the next line waiting.
+const TTS_MAX_PARALLEL = 2;
+let ttsInFlight = 0;
+const ttsWaiting = [];
+
+function takeTtsSlot() {
+  if (ttsInFlight < TTS_MAX_PARALLEL) {
+    ttsInFlight += 1;
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => ttsWaiting.push(resolve));
+}
+
+function freeTtsSlot() {
+  const next = ttsWaiting.shift();
+  if (next) next();
+  else ttsInFlight -= 1;
+}
+
+// One request per distinct line, shared by everyone waiting for it; a failed one is asked again next time.
+function ttsUrl(speak) {
+  const key = `${speak.lang}|${speak.tone ?? ''}|${speak.text}`;
+  if (!ttsCache.has(key)) {
+    const pending = takeTtsSlot()
+      .then(() => postJson('/api/tts', { text: speak.text, language: speak.lang, tone: speak.tone ?? null }).finally(freeTtsSlot))
+      .then(({ audio, mime }) => `data:${mime};base64,${audio}`);
+    pending.catch(() => ttsCache.delete(key));
+    ttsCache.set(key, pending);
+  }
+  return ttsCache.get(key);
+}
+
+function playUrl(url) {
+  return new Promise((resolve) => {
+    const audio = new Audio(url);
+    audio.onended = resolve;
+    audio.onerror = resolve;
+    audio.play().catch(resolve);
+  });
+}
+
+// Without a voice for the line's language, speak the Roman line (Tanglish, or the English gloss) in en-IN.
+function browserSpeak(line) {
+  return new Promise((resolve) => {
+    if (!('speechSynthesis' in window)) {
+      resolve();
+      return;
+    }
+    const voices = speechSynthesis.getVoices();
+    if (!voices.length) {
+      resolve(); // no voices installed: show the text, don't wait on speech that will never end
+      return;
+    }
+    const lang = line.speak.lang;
+    const native = voices.find((v) => v.lang === lang) ?? voices.find((v) => v.lang?.startsWith(lang.slice(0, 2)));
+    const english = voices.find((v) => v.lang === 'en-IN') ?? voices.find((v) => v.lang?.startsWith('en'));
+    const utterance = new SpeechSynthesisUtterance(native ? line.speak.text : line.fallback);
+    utterance.lang = native ? native.lang : 'en-IN';
+    const voice = native ?? english;
+    if (voice) utterance.voice = voice;
+    const timer = setTimeout(resolve, SPEECH_TIMEOUT_MS);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    utterance.onend = done;
+    utterance.onerror = done;
+    speechSynthesis.speak(utterance);
+  });
+}
+
+async function playTurns(turns, from) {
+  for (const turn of turns.slice(from)) {
+    if (turn.silent) continue;
+    if (turn.audioUrl) await playUrl(turn.audioUrl);
+    else if (turn.line) await speakLine(turn.line, true);
+    else await browserSpeak({ speak: { lang: 'en-IN', text: turn.text }, fallback: turn.text });
+  }
+}
+
+// --- Listening ------------------------------------------------------------------------------------
+// With a Wispr key: record, convert to 16 kHz WAV and send to /api/stt. Without: the browser's en-IN recognition.
+
+const mic = { target: null, stopping: false, startedAt: 0, ready: Promise.resolve(), stream: null, recorder: null, chunks: [], recognition: null, transcript: '' };
+
+function resetMic() {
+  Object.assign(mic, { target: null, stopping: false, stream: null, recorder: null, chunks: [], recognition: null, transcript: '' });
+  update({ listening: null });
+}
+
+function startListening(target) {
+  if (mic.target || app.busy) return;
+  // Chrome allows the microphone only on localhost or HTTPS; opened by IP, say why instead of failing silently.
+  if (!window.isSecureContext) {
+    notice(`The microphone works only on localhost or HTTPS: open http://localhost${location.port ? `:${location.port}` : ''}, or type.`);
+    return;
+  }
+  Object.assign(mic, { target, startedAt: performance.now(), chunks: [], transcript: '' });
+  update({ listening: target });
+  mic.ready = app.config.stt ? openRecorder() : openRecognition();
+}
+
+async function openRecorder() {
+  try {
+    mic.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mic.recorder = new MediaRecorder(mic.stream);
+    mic.recorder.ondataavailable = (event) => {
+      if (event.data.size) mic.chunks = [...mic.chunks, event.data];
+    };
+    mic.recorder.start();
+  } catch (err) {
+    console.warn('Microphone unavailable:', err.message);
+    notice('Microphone unavailable. Type instead.');
+  }
+}
+
+async function openRecognition() {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) {
+    notice('This browser has no speech recognition. Type instead.');
+    return;
+  }
+  const recognition = new Recognition();
+  recognition.lang = 'en-IN';
+  recognition.continuous = true;
+  recognition.interimResults = false;
+  recognition.onresult = (event) => {
+    mic.transcript = Array.from(event.results).map((result) => result[0].transcript).join(' ');
+  };
+  recognition.onerror = (event) => console.warn('Speech recognition error:', event.error);
+  recognition.start();
+  mic.recognition = recognition;
+}
+
+function stopRecorder() {
+  return new Promise((resolve) => {
+    const { recorder } = mic;
+    recorder.onstop = () => {
+      mic.stream?.getTracks().forEach((track) => track.stop());
+      resolve(new Blob(mic.chunks, { type: recorder.mimeType || 'audio/webm' }));
+    };
+    recorder.stop();
+  });
+}
+
+// Wispr takes 16 kHz mono PCM16 WAV: decode the recording, render it to one 16 kHz channel, then encode it.
+async function toWav(blob) {
+  const context = new AudioContext();
+  try {
+    const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+    const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * WAV_RATE)), WAV_RATE);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offline.destination);
+    source.start();
+    const rendered = await offline.startRendering();
+    return new Blob([encodeWav(rendered.getChannelData(0), WAV_RATE)], { type: 'audio/wav' });
+  } finally {
+    context.close();
+  }
+}
+
+// Wispr is told which languages to expect from this speaker and the question KaasuPesu just asked.
+function sttUrl(target) {
+  const lang = target === 'owner' ? 'owner' : app.call?.state.language ?? 'en';
+  return `/api/stt?${new URLSearchParams({ lang, asked: lastQuestion(target) })}`;
+}
+
+function lastQuestion(target) {
+  const lines = target === 'owner'
+    ? app.chat.filter((item) => item.who === 'bot').map((item) => item.line)
+    : (app.call?.turns ?? []).filter((turn) => turn.who === 'agent').map((turn) => turn.line);
+  return lines.at(-1)?.text.slice(0, ASKED_MAX_CHARS) ?? '';
+}
+
+function stopRecognition() {
+  return new Promise((resolve) => {
+    const { recognition } = mic;
+    const timer = setTimeout(resolve, 1500);
+    recognition.onend = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    recognition.stop();
+  });
+}
+
+async function stopListening() {
+  const { target } = mic;
+  if (!target || mic.stopping) return; // a second Stop tap or release must not run this twice
+  mic.stopping = true;
+  await mic.ready;
+  const heldMs = performance.now() - mic.startedAt;
+  let text = '';
+  let audioUrl = null;
+  if (mic.recorder) {
+    const blob = await stopRecorder();
+    if (heldMs >= MIN_RECORDING_MS && blob.size > 0) {
+      audioUrl = URL.createObjectURL(blob);
+      try {
+        text = (await postAudio(sttUrl(target), await toWav(blob))).transcript ?? '';
+      } catch (err) {
+        console.warn(err.message);
+        notice('Could not transcribe that. Type instead.');
+      }
+    }
+  } else if (mic.recognition) {
+    await stopRecognition();
+    text = heldMs >= MIN_RECORDING_MS ? mic.transcript : '';
+  }
+  resetMic();
+  if (target === 'owner') await ownerSays(text, 'speech', audioUrl);
+  else await buyerSays(text, 'speech', audioUrl);
+}
+
+// --- The owner's side -----------------------------------------------------------------------------
+
+async function ownerSays(raw, source, audioUrl = null) {
+  if (app.busy) return;
+  const text = String(raw ?? '').trim();
+  if (!text) {
+    applyOwner({ kind: 'silence' });
+    return;
+  }
+  update({ chat: [...app.chat, { who: 'owner', text, source, audioUrl }], busy: true });
+  const extracted = app.config.llm && FREE_TEXT_STEPS.has(app.owner.step)
+    ? await tryPost('/api/extract', { text, contacts: app.contacts.map((c) => ({ name: c.name, business: c.business })) })
+    : null;
+  update({ busy: false });
+  applyOwner({ kind: 'utterance', text, source, extracted });
+}
+
+function applyOwner(input) {
+  const { state, replies, events } = ownerStep(app.owner, input, { contacts: app.contacts, owner: OWNER, today: TODAY });
+  const created = events.filter((e) => e.type === 'contactCreated').map((e) => e.contact);
+  const fresh = events.find((e) => e.type === 'billReady')?.bill ?? null;
+  // Chasing the same bill again keeps its calls and promise; only the amount and call language update.
+  const existing = fresh ? billById(fresh.id) : null;
+  const ready = existing ? { ...existing, amount: fresh.amount, language: fresh.language } : fresh;
+  update({
+    owner: state,
+    contacts: [...app.contacts, ...created],
+    bills: ready ? [...app.bills.filter((b) => b.id !== ready.id), ready] : app.bills,
+    chat: [
+      ...app.chat,
+      ...created.map((c) => ({ who: 'note', text: `Saved ${c.name} (${c.phone}).` })),
+      ...replies.map((line) => ({ who: 'bot', line })),
+    ],
+  });
+  speakAll(replies);
+  // The call screen opens at once; its lines queue behind "Seri, ... call pannren" instead of waiting on it.
+  if (ready) beginCall(ready.id);
+}
+
+// --- The call -------------------------------------------------------------------------------------
+
+function beginCall(billId) {
+  if (app.call && !app.call.state.ended) {
+    notice('Finish the current call first.');
+    return;
+  }
+  const bill = billById(billId);
+  const contact = contactById(bill.contactId);
+  const { state, replies } = startCall({ bill, contact, owner: OWNER, today: TODAY });
+  const call = {
+    billId, contactId: contact.id, state, startedAt: performance.now(), callTime: callClock(),
+    turns: replies.map((line) => ({ who: 'agent', line, at: 0 })), summary: null, callIndex: null,
+  };
+  update({ call, chat: [...app.chat, { who: 'note', text: `Calling ${contact.name} (${contact.business})…` }] });
+  moveCursor('buyer');
+  if (STACKED.matches) $buyerPhone.scrollIntoView({ block: 'start' });
+  speakAll(replies);
+}
+
+// Wispr Flow types where the cursor is, so when the conversation moves to the other phone, the cursor goes with it.
+function moveCursor(form) {
+  if (!document.activeElement?.closest?.('form[data-form]')) return;
+  document.querySelector(`form[data-form="${form}"] input`)?.focus();
+}
+
+async function buyerSays(raw, source, audioUrl = null) {
+  const { call } = app;
+  if (!call || call.state.ended || app.busy) return;
+  const at = elapsed(call);
+  const text = String(raw ?? '').trim();
+  if (!text) {
+    applyCall({ kind: 'silence', at });
+    return;
+  }
+  const asked = [...call.turns].reverse().find((turn) => turn.who === 'agent')?.line.gloss ?? '';
+  update({ call: { ...call, turns: [...call.turns, { who: 'buyer', text, at, audioUrl, source }] }, busy: true });
+  const classified = app.config.llm && call.state.phase === 'awaitDate' ? await tryPost('/api/classify', { text, asked }) : null;
+  update({ busy: false });
+  applyCall({ kind: 'reply', text, at, classified });
+}
+
+function applyCall(input) {
+  const { call } = app;
+  const ctx = { bill: billById(call.billId), contact: contactById(call.contactId), owner: OWNER, today: TODAY };
+  const { state, replies } = callStep(call.state, input, ctx);
+  const at = elapsed(call);
+  const silent = input.kind === 'silence' ? [{ who: 'buyer', text: '(no answer)', at: input.at, silent: true }] : [];
+  const next = { ...call, state, turns: [...call.turns, ...silent, ...replies.map((line) => ({ who: 'agent', line, at }))] };
+  if (state.billSent && !call.state.billSent) notifyWhatsApp(ctx.bill, state);
+  if (!state.ended) {
+    update({ call: next });
+    speakAll(replies);
+    return;
+  }
+  finishCall(next, ctx, replies);
+}
+
+function finishCall(call, ctx, replies) {
+  const summary = summarizeCall(call.state, ctx);
+  const record = { time: call.callTime, turns: call.turns, summary };
+  const bills = app.bills.map((b) => (b.id === call.billId ? applyCallOutcome(b, call.state, record) : b));
+  const callIndex = bills.find((b) => b.id === call.billId).calls.length - 1;
+  update({
+    call: { ...call, summary, callIndex },
+    bills,
+    chat: [...app.chat, { who: 'summary', billId: call.billId, callIndex }, { who: 'bot', line: summary.voiceNote }],
+  });
+  moveCursor('owner');
+  speakAll(replies).then(() => speakAll([summary.voiceNote]));
+}
+
+function turnsFor(scope, billId, callIndex) {
+  if (scope === 'live') return app.call?.turns ?? [];
+  return billById(billId)?.calls[Number(callIndex)]?.turns ?? [];
+}
+
+function playMoment(billId, callIndex) {
+  const record = billById(billId)?.calls[callIndex];
+  if (!record?.summary.keyMoment) return;
+  const { at } = record.summary.keyMoment;
+  const index = record.turns.findIndex((turn) => turn.who === 'buyer' && turn.at >= at);
+  playTurns(record.turns, Math.max(0, index));
+}
+
+// --- Rendering ------------------------------------------------------------------------------------
+
+function render() {
+  const focusedForm = document.activeElement?.closest?.('form')?.dataset.form;
+  $tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.tab === app.tab)));
+  const { stt, tts, llm } = app.config;
+  const keyNote = llm ? '' : ' · OpenAI key not set'; // so a judge running without keys sees why it's the rules
+  $mode.textContent = `${stt ? 'Wispr' : 'browser'} listening · ${tts ? 'ElevenLabs' : 'browser'} voice · ${llm ? 'GPT' : 'rules'} reading${keyNote}`;
+  $sound.textContent = app.sound ? 'Sound on' : 'Sound off';
+  $sound.setAttribute('aria-pressed', String(app.sound));
+  $ownerLabel.textContent = `Owner · ${OWNER.business}, ${OWNER.city}`;
+  $ownerSub.textContent = `${OWNER.business} · owner`;
+  document.querySelectorAll('[data-clock]').forEach((clock) => { clock.textContent = clockNow(); });
+  $steps.innerHTML = renderSteps(storyStep());
+  $buyerLabel.textContent = buyerLabel();
+  $owner.innerHTML = app.tab === 'bills' ? renderBills() : renderOwner();
+  $buyer.innerHTML = renderBuyer();
+  document.querySelectorAll('.chat, .call-scroll').forEach((list) => { list.scrollTop = list.scrollHeight; });
+  if (focusedForm) document.querySelector(`form[data-form="${focusedForm}"] input`)?.focus();
+}
+
+function renderOwner() {
+  const required = app.owner.textBoxRequired;
+  const listening = app.listening === 'owner';
+  return `
+    <section class="chat" aria-label="Owner chat">${app.chat.map(renderChatItem).join('')}</section>
+    <div class="chips" aria-label="Quick inputs">
+      ${chip('owner-say', OWNER_SCRIPT, 'Say the script')}
+      ${['Aamaa', 'Illa', 'hmm'].map((word) => chip('owner-say', word, word)).join('')}
+      ${chip('owner-silence', '', 'Failed recording')}
+    </div>
+    ${required ? '<p class="hint">Couldn\'t hear you twice. Type below.</p>' : ''}
+    <form class="composer" data-form="owner">
+      ${flowHint()}
+      <input name="text" autocomplete="off" aria-label="Type a message" placeholder="Speak or type here"${required ? ' class="attention"' : ''}>
+      <button type="submit"${app.busy ? ' disabled' : ''}>Send</button>
+      <button type="button" class="mic${listening ? ' live' : ''}" data-hold="owner">${listening ? 'Listening…' : 'No Wispr Flow? Hold to talk'}</button>
+    </form>`;
+}
+
+// Wispr Flow, the dictation app, types into whichever box has the cursor. Without GPT reading, the rules read only
+// English letters, so the hint promises languages only when GPT is on.
+function flowHint() {
+  const languages = app.config.llm ? ' in Tamil, Hindi, English or a mix' : '';
+  return `<p class="flow"><strong>Talk with Wispr Flow:</strong> click the box, hold your Flow shortcut and speak${languages}, then press Enter.</p>`;
+}
+
+function renderChatItem(item) {
+  if (item.who === 'owner') {
+    return `<div class="bubble owner">${item.source === 'speech' ? '<span class="tag">voice</span> ' : ''}${esc(item.text)}</div>`;
+  }
+  if (item.who === 'note') return `<p class="note">${esc(item.text)}</p>`;
+  if (item.who === 'summary') {
+    const bill = billById(item.billId);
+    const record = bill?.calls[item.callIndex];
+    return record ? renderSummary(bill, record, item.callIndex) : '';
+  }
+  return `<div class="bubble bot">${esc(item.line.text)}${glossOf(item.line)}</div>`;
+}
+
+function renderSummary(bill, record, index) {
+  const s = record.summary;
+  const contact = contactById(bill.contactId);
+  const moment = s.keyMoment
+    ? `<button type="button" class="link" data-action="play-moment" data-bill="${esc(bill.id)}" data-call="${index}">${esc(s.keyMoment.label)} at ${formatOffset(s.keyMoment.at)}</button>`
+    : '';
+  return `<article class="card summary" aria-label="Call summary">
+    <header><strong>${esc(contact.name)} · call summary</strong><span class="muted small">${esc(record.time)}</span></header>
+    <dl>
+      <dt>Intent</dt><dd>${esc(INTENT_LABELS[s.intent])}</dd>
+      <dt>${s.intent === 'promised' ? 'Promised' : 'Details'}</dt><dd>${esc(s.detail || 'None')}</dd>
+      <dt>Tone</dt><dd>${esc(s.tone)}</dd>
+      <dt>Next step</dt><dd>${esc(s.nextStep)}</dd>
+    </dl>
+    ${moment}
+  </article>`;
+}
+
+function renderTurn(turn, index, scope, billId = '', callIndex = '') {
+  const who = turn.who === 'agent' ? 'KaasuPesu' : 'Buyer';
+  const body = turn.line ? `${esc(turn.line.text)}${glossOf(turn.line)}` : esc(turn.text);
+  return `<li class="turn ${turn.who}">
+    <button type="button" class="time" data-action="play-from" data-scope="${scope}" data-bill="${esc(billId)}" data-call="${esc(callIndex)}" data-turn="${index}" aria-label="Play from ${formatOffset(turn.at)}">▶ ${formatOffset(turn.at)}</button>
+    <div><span class="who">${who}</span>${body}</div>
+  </li>`;
+}
+
+const clockNow = () => new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?[ap]m$/i, '');
+const initials = (name) => name.split(/\s+/).map((word) => word[0]).join('').slice(0, 2).toUpperCase();
+
+// 1 the owner's note, 2 the read-back, 3 the call, 4 the WhatsApp bill, 5 the summary. A new note starts again at 1.
+function storyStep() {
+  const { call, owner } = app;
+  if (!['idle', 'ready'].includes(owner.step)) return owner.step === 'confirming' ? 2 : 1;
+  if (!call) return 1;
+  if (call.summary) return 5;
+  return call.state.billSent ? 4 : 3;
+}
+
+function renderSteps(step) {
+  return STORY.map((label, i) => {
+    const n = i + 1;
+    if (n === step) return `<li class="now" aria-current="step">${label}</li>`;
+    return `<li${n < step ? ' class="done"' : ''}>${label}</li>`;
+  }).join('');
+}
+
+function buyerLabel() {
+  const contact = app.call ? contactById(app.call.contactId) : null;
+  return contact ? `Buyer · ${contact.name}, ${contact.business}` : 'Buyer\'s phone';
+}
+
+// The buyer's phone: KaasuPesu's call, the buyer's replies and the WhatsApp bill the buyer receives.
+function renderBuyer() {
+  const { call } = app;
+  if (!call) {
+    return `<div class="lock">
+      <p class="lock-time">${esc(clockNow())}</p>
+      <p class="lock-date">${esc(LOCK_DATE)}</p>
+      <p class="lock-note"><strong>No call yet.</strong> KaasuPesu rings the buyer here when the owner confirms a bill in Owner chat, or presses Call on Bills.</p>
+    </div>`;
+  }
+  const contact = contactById(call.contactId);
+  const bill = billById(call.billId);
+  const { language } = call.state;
+  return `
+    <header class="caller">
+      <span class="avatar" aria-hidden="true">${esc(initials(OWNER.business))}</span>
+      <strong>${esc(OWNER.business)}</strong>
+      <span class="small">${call.state.ended ? 'Call ended' : '<span class="live-dot"></span>On call'} · KaasuPesu assistant · ${esc(LANGUAGE_LABEL[language])}</span>
+    </header>
+    <div class="call-scroll">
+      <p class="muted small">Simulated call to ${esc(contact.name)}, ${esc(contact.business)}, at ${esc(call.callTime)}. You are ${esc(contact.name)}: reply by voice or type.</p>
+      <ol class="turns">${call.turns.map((turn, i) => renderTurn(turn, i, 'live')).join('')}</ol>
+      ${call.state.billSent ? renderWhatsAppBill(bill, contact, call.state) : ''}
+      ${call.state.ended ? '<p class="note">Call ended. The summary is in Owner chat.</p>' : ''}
+    </div>
+    ${call.state.ended ? '' : renderCallControls(call, language)}`;
+}
+
+function renderCallControls(call, language) {
+  const samples = SAMPLES_BY_PHASE[call.state.phase]?.[language] ?? [];
+  const listening = app.listening === 'buyer';
+  return `
+    <div class="chips" aria-label="Sample replies">
+      ${samples.map((sample) => chip('buyer-say', sample, sample)).join('')}
+      ${chip('buyer-silence', '', `Stay silent (${SILENCE_SECONDS} s)`)}
+    </div>
+    <form class="composer" data-form="buyer">
+      ${flowHint()}
+      <input name="text" autocomplete="off" aria-label="Type the buyer's reply" placeholder="Reply as the buyer">
+      <button type="submit"${app.busy ? ' disabled' : ''}>Send</button>
+      <button type="button" class="mic${listening ? ' live' : ''}" data-action="buyer-mic">${listening ? 'Stop' : 'No Wispr Flow? Tap to talk'}</button>
+    </form>`;
+}
+
+function renderWhatsAppBill(bill, contact, state) {
+  return `<article class="card wa" aria-label="Simulated WhatsApp bill">
+    <p class="muted small">Simulated WhatsApp message to ${esc(contact.name)}. Nothing is sent.</p>
+    <strong>${esc(OWNER.business)} · Bill</strong>
+    <p><span class="amt">₹${rupees(bill.amount)}</span> · billed ${dayMonth(bill.billDate)} · promised ${dayMonth(state.promisedDate)}</p>
+    <button type="button" disabled title="Simulated in the prototype">Pay now (UPI)</button>
+  </article>`;
+}
+
+function renderBills() {
+  return `<div class="list">${app.bills.length ? app.bills.map(renderBill).join('') : '<p class="empty">No bills yet.</p>'}</div>`;
+}
+
+function renderBill(bill) {
+  const contact = contactById(bill.contactId);
+  const status = billStatus(bill, TODAY);
+  const open = app.openBill === bill.id;
+  const promised = bill.promisedDate ? ` · promised ${dayMonth(bill.promisedDate)}` : '';
+  const calledBefore = bill.calls.length > 0 || Boolean(bill.promisedDate);
+  const records = open ? bill.calls.map((record, i) => renderCallRecord(bill, record, i)).join('') : '';
+  const toggle = bill.calls.length
+    ? `<button type="button" class="ghost" data-action="toggle-bill" data-bill="${esc(bill.id)}">${open ? 'Hide calls' : `Calls (${bill.calls.length})`}</button>`
+    : '';
+  return `<article class="card bill">
+    <header>
+      <div><strong>${esc(contact.name)}</strong> · ${esc(contact.business)}</div>
+      <span class="status s-${status.toLowerCase().replace(/\s+/g, '-')}">${esc(status)}</span>
+    </header>
+    <p><span class="amt">₹${rupees(bill.amount)}</span> <span class="meta">billed ${dayMonth(bill.billDate)} · ${daysBetween(bill.billDate, TODAY)} days${promised}</span></p>
+    <div class="row">
+      <button type="button" data-action="call-bill" data-bill="${esc(bill.id)}">${calledBefore ? 'Call again' : 'Call'}</button>
+      ${toggle}
+    </div>
+    ${records}
+  </article>`;
+}
+
+function renderCallRecord(bill, record, index) {
+  const turns = record.turns.map((turn, i) => renderTurn(turn, i, 'record', bill.id, index)).join('');
+  return `${renderSummary(bill, record, index)}<ol class="turns">${turns}</ol>`;
+}
+
+// --- Events ---------------------------------------------------------------------------------------
+
+$stage.addEventListener('click', (event) => {
+  const el = event.target.closest('[data-action]');
+  if (!el) return;
+  const { action, value, bill, call, turn, scope } = el.dataset;
+  const handlers = {
+    'owner-say': () => ownerSays(value, 'text'),
+    'owner-silence': () => applyOwner({ kind: 'silence' }),
+    'buyer-say': () => buyerSays(value, 'text'),
+    'buyer-silence': () => buyerSays('', 'speech'),
+    'buyer-mic': () => (mic.target === 'buyer' ? stopListening() : startListening('buyer')),
+    'call-bill': () => beginCall(bill),
+    'toggle-bill': () => update({ openBill: app.openBill === bill ? null : bill }),
+    'play-from': () => playTurns(turnsFor(scope, bill, call), Number(turn)),
+    'play-moment': () => playMoment(bill, Number(call)),
+  };
+  handlers[action]?.();
+});
+
+// Text a dictation app put in the box counts as heard, so a heard amount still gets the sound-alike question, and it
+// is sent once it has settled, as a recording is. Typed text still waits for Enter.
+const dictation = { form: null, timer: null };
+const isDictated = (event) => DICTATED_INPUTS.has(event.inputType)
+  || (event.inputType === 'insertText' && (event.data?.length ?? 0) > 1);
+
+$stage.addEventListener('input', (event) => {
+  const form = event.target.closest('form[data-form]');
+  if (!form) return;
+  clearTimeout(dictation.timer);
+  if (!isDictated(event)) return; // typing after dictation keeps it marked as heard; Enter sends it
+  dictation.form = form.dataset.form;
+  dictation.timer = setTimeout(sendDictation, DICTATION_SEND_MS);
+});
+
+function sendDictation() {
+  if (app.busy) {
+    dictation.timer = setTimeout(sendDictation, DICTATION_SEND_MS);
+    return;
+  }
+  document.querySelector(`form[data-form="${dictation.form}"]`)?.requestSubmit();
+}
+
+$stage.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const input = form.elements.text;
+  const text = input.value.trim();
+  const source = dictation.form === form.dataset.form ? 'speech' : 'text';
+  clearTimeout(dictation.timer);
+  dictation.form = null;
+  if (!text) return; // an empty typed message is not a failed recording
+  input.value = '';
+  if (form.dataset.form === 'owner') ownerSays(text, source);
+  else buyerSays(text, source);
+});
+
+// Hold to talk: pointer or keyboard (Space / Enter) on the owner's mic button.
+$stage.addEventListener('pointerdown', (event) => {
+  const el = event.target.closest('[data-hold]');
+  if (!el) return;
+  event.preventDefault();
+  startListening(el.dataset.hold);
+});
+$stage.addEventListener('keydown', (event) => {
+  const el = event.target.closest?.('[data-hold]');
+  if (el && (event.key === ' ' || event.key === 'Enter') && !event.repeat) {
+    event.preventDefault();
+    startListening(el.dataset.hold);
+  }
+});
+const releaseHold = () => {
+  if (mic.target === 'owner') stopListening();
+};
+document.addEventListener('pointerup', releaseHold);
+document.addEventListener('pointercancel', releaseHold);
+document.addEventListener('keyup', (event) => {
+  if (event.key === ' ' || event.key === 'Enter') releaseHold();
+});
+
+$tabs.forEach((tab) => tab.addEventListener('click', () => update({ tab: tab.dataset.tab })));
+$sound.addEventListener('click', () => {
+  if (app.sound && 'speechSynthesis' in window) speechSynthesis.cancel();
+  update({ sound: !app.sound });
+});
+
+// Fit the wide layout to the window, as browser zoom would: it is laid out for a window of about 1560 by 990 px,
+// and a laptop screen is smaller, so it scales down (to 75% on a 1322 by 746 window). Narrow windows stack the
+// phones instead and keep full size. --screen-h is the window height in zoomed pixels, for the phones' height.
+const LAYOUT_SIZE = { width: 1560, height: 990 };
+const WIDE_FROM = 1181; // the width at which the story sits beside the phones (index.html's media query)
+const SMALLEST_FIT = 0.65;
+
+function fitToWindow() {
+  const wide = window.innerWidth >= WIDE_FROM;
+  const scale = Math.min(window.innerHeight / LAYOUT_SIZE.height, window.innerWidth / LAYOUT_SIZE.width, 1);
+  const fit = wide ? Math.max(SMALLEST_FIT, scale) : 1;
+  document.documentElement.style.zoom = String(fit);
+  document.documentElement.style.setProperty('--screen-h', `${window.innerHeight / fit}px`);
+}
+window.addEventListener('resize', fitToWindow);
+fitToWindow();
+
+// Two themes: the ₹500 note (the default) and turmeric. The choice is kept in this browser when storage allows;
+// in a private window it lasts until the page is closed.
+const THEMES = { note: '₹500 note', turmeric: 'Turmeric' };
+const THEME_KEY = 'kaasupesu-theme';
+const $theme = document.getElementById('theme');
+const $themeMenu = document.getElementById('theme-menu');
+$themeMenu.innerHTML = Object.entries(THEMES)
+  .map(([name, label]) => `<button type="button" role="menuitemradio" aria-checked="false" data-theme-choice="${name}">${esc(label)}</button>`)
+  .join('');
+
+function applyTheme(name) {
+  document.documentElement.dataset.theme = name;
+  $theme.textContent = `Theme: ${THEMES[name]}`;
+  for (const item of $themeMenu.querySelectorAll('[data-theme-choice]')) {
+    item.setAttribute('aria-checked', String(item.dataset.themeChoice === name));
+  }
+  try {
+    localStorage.setItem(THEME_KEY, name);
+  } catch (err) {
+    console.warn('Theme not saved:', err.message);
+  }
+}
+
+function savedTheme() {
+  try {
+    return localStorage.getItem(THEME_KEY);
+  } catch (err) {
+    console.warn('Saved theme unavailable:', err.message);
+    return null;
+  }
+}
+
+const startTheme = savedTheme();
+applyTheme(THEMES[startTheme] ? startTheme : 'note');
+// The Theme button at the bottom left opens a menu of the themes; Escape or a click anywhere else closes it.
+function showThemeMenu(open) {
+  $themeMenu.hidden = !open;
+  $theme.setAttribute('aria-expanded', String(open));
+}
+
+$theme.addEventListener('click', () => showThemeMenu($themeMenu.hidden));
+$themeMenu.addEventListener('click', (event) => {
+  const choice = event.target.closest('[data-theme-choice]');
+  if (!choice) return;
+  applyTheme(choice.dataset.themeChoice);
+  showThemeMenu(false);
+  $theme.focus();
+});
+document.addEventListener('click', (event) => {
+  if (!$themeMenu.hidden && !event.target.closest('.theme-dock')) showThemeMenu(false);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || $themeMenu.hidden) return;
+  showThemeMenu(false);
+  $theme.focus();
+});
+
+async function init() {
+  try {
+    const response = await fetch('/api/config');
+    if (response.ok) app = { ...app, config: await response.json() };
+    // The first ElevenLabs request of a session is slow; asking for the greeting now warms the voice up before the demo.
+    if (app.config.tts) ttsUrl(app.chat[0].line.speak).catch((err) => console.warn('Voice warm-up failed:', err.message));
+  } catch (err) {
+    console.warn('Config unavailable; running the demo path.', err.message);
+  }
+  if ('speechSynthesis' in window) speechSynthesis.getVoices();
+  render();
+}
+
+init();

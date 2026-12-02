@@ -1,0 +1,9 @@
+# The live link gets only the screen, the modules it imports and the AI function (api/ai.js, which reads its keys
+# from the Vercel project's Environment Variables); package.json says the files are ES modules. Everything else,
+# server.js and .env included, stays off it.
+/*
+!/public
+!/src
+!/api
+!/package.json
+!/vercel.json
