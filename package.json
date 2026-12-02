@@ -14,5 +14,9 @@
     "smoke": "node scripts/smoke.js",
     "check:vault": "node --test scripts/check-vault.mjs",
     "check:arch": "node scripts/arch-scan.mjs"
+  },
+  "dependencies": {
+    "@google/genai": "3.6.1",
+    "ws": "8.23.1"
   }
 }

@@ -23,6 +23,7 @@ function fakeTimers() {
       pending.delete(id);
       timer.fn();
     }),
+    ids: (ms) => [...pending].filter(([, timer]) => timer.ms === ms).map(([id]) => id),
   };
 }
 
@@ -88,6 +89,15 @@ test('the call ends at the 5-minute cap, and after 20 seconds without speech', a
   const quiet = await openCall();
   quiet.timers.fire(IDLE_HANGUP_MS);
   assert.equal(quiet.socket.closedWith, 'idle');
+});
+
+test('Gemini speaking counts as activity, so a long opening does not hang up the call', async () => {
+  const { session, timers } = await openCall();
+  const [before] = timers.ids(IDLE_HANGUP_MS);
+  session.callbacks.onmessage({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: 'AAAA' } }] } } });
+  const after = timers.ids(IDLE_HANGUP_MS);
+  assert.equal(after.length, 1);
+  assert.notEqual(after[0], before);
 });
 
 test('a tool call with no transcript gets an answer after the wait, and the promise is not recorded', async () => {

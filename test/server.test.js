@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 
@@ -11,7 +12,8 @@ const SERVER = fileURLToPath(new URL('../server.js', import.meta.url));
 
 // Keys are always given explicitly, so a developer's own .env never decides the result.
 function start(port, keys = {}) {
-  const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', OPENAI_API_KEY: '', WISPR_API_KEY: '', ELEVENLABS_API_KEY: '', ...keys };
+  const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', OPENAI_API_KEY: '', WISPR_API_KEY: '', ELEVENLABS_API_KEY: '',
+    LIVE_CALLS: '', ...keys };
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   return new Promise((resolve, reject) => {
     child.stdout.on('data', (chunk) => {
@@ -44,7 +46,7 @@ test('with no keys, the page opens at any address, as a judge may open the Docke
 test('with an OpenAI key set, only 127.0.0.1 and localhost are answered, and the voice stays off', async (t) => {
   const child = await start(8792, { OPENAI_API_KEY: 'test-placeholder' });
   t.after(() => child.kill());
-  assert.deepEqual(await configFor(8792), { stt: false, tts: false, llm: true });
+  assert.deepEqual(await configFor(8792), { stt: false, tts: false, llm: true, live: false });
   assert.equal(await statusFor(8792, '192.168.1.20:8792'), 403);
   assert.equal(await statusFor(8792, 'localhost:8792'), 200);
   assert.equal(await statusFor(8792, '127.0.0.1:8792'), 200);
@@ -53,8 +55,48 @@ test('with an OpenAI key set, only 127.0.0.1 and localhost are answered, and the
 test('an ElevenLabs key alone turns on only the voice, and the address rule with it', async (t) => {
   const child = await start(8794, { ELEVENLABS_API_KEY: 'test-placeholder' });
   t.after(() => child.kill());
-  assert.deepEqual(await configFor(8794), { stt: false, tts: true, llm: false });
+  assert.deepEqual(await configFor(8794), { stt: false, tts: true, llm: false, live: false });
   assert.equal(await statusFor(8794, '192.168.1.20:8794'), 403);
   const odd = await fetch('http://127.0.0.1:8794/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"hello","language":"en-IN","tone":"shouting"}' });
   assert.equal(odd.status, 400); // a tone the lines never use is refused before ElevenLabs is asked
 });
+
+// --- Live calls --------------------------------------------------------------------------------------
+
+const postTicket = (port, body) => fetch(`http://127.0.0.1:${port}/api/live/ticket`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+});
+const RAMESH = { billId: 'b-ramesh', contactId: 'ramesh', amount: 40000, billDate: '2026-10-12', promisedDate: null, language: 'hi' };
+const HAS_WS = existsSync(fileURLToPath(new URL('../node_modules/ws/package.json', import.meta.url)));
+
+// Resolves true if the socket opens, false if the server refuses it. A refused socket never reaches Gemini.
+async function socketOpens(port, { origin, ticket }) {
+  const { default: WebSocket } = await import('ws');
+  return new Promise((resolve) => {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/live?ticket=${ticket}`, origin ? { origin } : {});
+    socket.on('open', () => { socket.close(); resolve(true); });
+    socket.on('error', () => resolve(false));
+  });
+}
+
+test('live calls stay off unless LIVE_CALLS=1, and a ticket is refused while they are off', async (t) => {
+  const child = await start(8796);
+  t.after(() => child.kill());
+  assert.equal((await configFor(8796)).live, false);
+  assert.equal((await postTicket(8796, RAMESH)).status, 503);
+});
+
+test('with LIVE_CALLS=1, a ticket needs valid bill facts, and the socket needs the same origin and a real ticket',
+  { skip: !HAS_WS && 'ws is not installed: run npm ci' }, async (t) => {
+    const child = await start(8797, { LIVE_CALLS: '1', GOOGLE_CLOUD_PROJECT: 'test-project' });
+    t.after(() => child.kill());
+    assert.equal((await configFor(8797)).live, true);
+    assert.equal(await statusFor(8797, '192.168.1.20:8797'), 403);
+    assert.equal((await postTicket(8797, { ...RAMESH, contactId: 'nobody' })).status, 400);
+    const { ticket } = await (await postTicket(8797, RAMESH)).json();
+    assert.match(ticket, /^[0-9a-f]{32}$/);
+    const origin = 'http://127.0.0.1:8797';
+    assert.equal(await socketOpens(8797, { ticket }), false, 'no origin');
+    assert.equal(await socketOpens(8797, { origin: 'https://evil.example', ticket }), false, 'wrong origin');
+    assert.equal(await socketOpens(8797, { origin, ticket: 'f'.repeat(32) }), false, 'unknown ticket');
+  });

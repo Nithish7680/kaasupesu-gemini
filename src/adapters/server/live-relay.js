@@ -8,6 +8,8 @@ export const TOOL_WAIT_MS = 2000;
 const SPEECH_RMS = 500; // the PCM16 level above which a frame counts as speech
 const KICKOFF = 'The buyer has picked up the phone. Start the call now.';
 const INPUT_MIME = 'audio/pcm;rate=16000';
+// The idle hang-up counts silence on both sides: the buyer speaking, or Gemini speaking or ending its turn.
+const ACTIVITY = new Set(['heard', 'audio', 'turnComplete']);
 
 export function frameHasSpeech(bytes) {
   const samples = Math.floor(bytes.length / 2);
@@ -58,7 +60,7 @@ export function createRelay({ connect, today, timers, log = () => {} }) {
         session?.sendToolResponse({ functionResponses: [{ id: effect.id, name: effect.name, response: effect.response }] });
         send({ type: 'tool', name: effect.name, response: effect.response });
       } else send(effect);
-      if (effect.type === 'heard') resetIdle();
+      if (ACTIVITY.has(effect.type)) resetIdle();
     });
     const step = (next) => {
       state = next.state;

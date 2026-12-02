@@ -1,13 +1,16 @@
 // Local server for the KaasuPesu prototype. Serves the screen and, when keys are set in .env, forwards speech
 // to Wispr Flow, reading to OpenAI and voice to ElevenLabs. Listens on 127.0.0.1 unless HOST says otherwise (the
-// Docker image sets 0.0.0.0 and never gets keys); keys never reach the browser.
+// Docker image sets 0.0.0.0 and never gets keys); keys never reach the browser. With LIVE_CALLS=1 it also relays
+// live calls to Gemini Live, signed in with the login of the machine.
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { randomBytes } from 'node:crypto';
 import * as ai from './src/ai.js';
-import { CONTACTS, OWNER } from './src/lines.js';
+import { CONTACTS, OWNER, TODAY } from './src/lines.js';
+import { billFromRequest, createTicketStore, sameOrigin } from './src/adapters/server/live-tickets.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(ROOT, '.env'));
@@ -17,6 +20,10 @@ const PORT = Number(process.env.PORT) || 8787;
 const OPENAI_KEY = process.env.OPENAI_API_KEY ?? '';
 const WISPR_KEY = process.env.WISPR_API_KEY ?? '';
 const ELEVENLABS_KEY = process.env.ELEVENLABS_API_KEY ?? '';
+// Live calls need an explicit switch and a Google Cloud project. They sign in with the login of the machine: no key.
+const GCP_PROJECT = process.env.GOOGLE_CLOUD_PROJECT ?? '';
+const GCP_LOCATION = process.env.GOOGLE_CLOUD_LOCATION || 'asia-south1';
+const LIVE_ON = process.env.LIVE_CALLS === '1' && Boolean(GCP_PROJECT);
 const TIMEOUT_MS = 20_000;
 const LIMITS = { json: 16 * 1024, audio: 5 * 1024 * 1024, text: 2000, speech: 1000, asked: 300, contacts: 50 };
 // Names Wispr should spell right: every saved contact and business, and the owner's own.
@@ -189,9 +196,22 @@ async function handleClassify(req, res) {
 
 // --- Server ---------------------------------------------------------------------------------------
 
+const tickets = createTicketStore({ now: Date.now, randomId: () => randomBytes(16).toString('hex') });
+
+// A one-use ticket for a live call. The browser sends bill facts, and only validated facts reach the model.
+async function handleLiveTicket(req, res) {
+  if (!LIVE_ON) throw new HttpError(503, 'live_off');
+  const result = billFromRequest(await readJson(req), { contacts: CONTACTS, owner: OWNER, today: TODAY });
+  if (result.error) throw new HttpError(400, `bad_${result.error}`);
+  sendJson(res, 200, { ticket: tickets.issue(result.ctx) });
+}
+
 // Wispr listening is offered only with GPT reading on: Wispr may write Tamil or Devanagari, which the rules can't read.
 const ROUTES = {
-  'GET /api/config': (req, res) => sendJson(res, 200, { stt: Boolean(WISPR_KEY && OPENAI_KEY), tts: Boolean(ELEVENLABS_KEY), llm: Boolean(OPENAI_KEY) }),
+  'GET /api/config': (req, res) => sendJson(res, 200, {
+    stt: Boolean(WISPR_KEY && OPENAI_KEY), tts: Boolean(ELEVENLABS_KEY), llm: Boolean(OPENAI_KEY), live: LIVE_ON,
+  }),
+  'POST /api/live/ticket': handleLiveTicket,
   'POST /api/stt': handleStt,
   'POST /api/tts': handleTts,
   'POST /api/extract': handleExtract,
@@ -201,7 +221,7 @@ const ROUTES = {
 // With a key set, only answer requests addressed to this machine, so a DNS-rebinding page cannot spend it.
 // Without keys there is nothing to spend, and a judge may open the Docker port by IP.
 const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
-const CHECK_HOST = Boolean(OPENAI_KEY || WISPR_KEY || ELEVENLABS_KEY);
+const CHECK_HOST = Boolean(OPENAI_KEY || WISPR_KEY || ELEVENLABS_KEY || LIVE_ON);
 
 export const server = http.createServer(async (req, res) => {
   try {
@@ -218,6 +238,27 @@ export const server = http.createServer(async (req, res) => {
   }
 });
 
+// Live calls: the socket server and the Gen AI SDK load only when LIVE_CALLS=1, so the keyless app needs neither.
+// A socket opens only on /live, from this page (same host and origin), with a one-use ticket.
+if (LIVE_ON) {
+  const [{ WebSocketServer }, { createRelay }, { geminiConnect }] = await Promise.all([
+    import('ws'), import('./src/adapters/server/live-relay.js'), import('./src/adapters/server/gemini-live.js'),
+  ]);
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  const handleCall = createRelay({
+    connect: geminiConnect({ project: GCP_PROJECT, location: GCP_LOCATION }), today: TODAY,
+    timers: { set: setTimeout, clear: clearTimeout }, log: (...parts) => console.error('[live]', ...parts),
+  });
+  server.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url ?? '/', `http://${HOST}`);
+    const host = String(req.headers.host ?? '').toLowerCase();
+    const allowed = url.pathname === '/live' && ALLOWED_HOSTS.has(host) && sameOrigin(req.headers.origin, host);
+    const ctx = allowed ? tickets.redeem(url.searchParams.get('ticket') ?? '') : null;
+    if (!ctx) return void socket.destroy();
+    return sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, ctx));
+  });
+}
+
 // 0.0.0.0 means every address of the machine, so point people at localhost: Chrome allows the mic only there or on HTTPS.
 const SHOWN_HOST = HOST === '0.0.0.0' ? 'localhost' : HOST;
 
@@ -228,4 +269,6 @@ server.listen(PORT, HOST, () => {
   console.log(`  listening: ${WISPR_KEY && OPENAI_KEY ? 'Wispr Flow' : 'browser'} · voice: ${voice} · reading: ${reading}`);
   if (!OPENAI_KEY) console.log('  OpenAI key not set: GPT reading is off (see the README, "Environment variables").');
   if (!ELEVENLABS_KEY) console.log(`  ElevenLabs key not set: the browser's voice speaks (see the README, "Environment variables").`);
+  console.log(LIVE_ON ? `  live calls: Gemini Live (${GCP_PROJECT}, ${GCP_LOCATION})`
+    : '  live calls: off (set LIVE_CALLS=1 and GOOGLE_CLOUD_PROJECT)');
 });
