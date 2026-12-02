@@ -10,8 +10,9 @@ A copy of the KaasuPesu prototype (a voice agent that chases unpaid bills for sm
 
 The original lives in `../hackathon` and is the entry for a different competition (the Wispr voice-first India
 build, due 30 Nov 2026). **Do not change that folder from here, and do not push anything to its repo.**
-Git started here on 2 Dec 2026 (local commits only). **Nothing is pushed anywhere: a push, of a branch or a tag,
-needs the owner's words "push it".** There is no `.env`; keys are never copied or committed. The first commit is
+Git started here on 2 Dec 2026. The remote is the private GitHub repo `Nithish7680/kaasupesu-gemini`, first pushed on
+2 Dec at the owner's "push it". **Every push, of a branch or a tag, needs the owner's words "push it".** There is no
+`.env`; keys are never copied or committed. The first commit is
 the copied Wispr prototype, so the history shows what was built for this event.
 
 **Read `docs/STACK.md` second: it holds the stack, the plan, the budget and the open decisions.** The vault index is

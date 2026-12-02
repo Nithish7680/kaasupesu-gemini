@@ -409,7 +409,7 @@ Notes with `ste: true` must pass with no error. Notes that quote outside text ha
 | 4 | Which Google account signs in to the Gemini Enterprise app, and does it hold the Admin role on the project? | Developer | Wed 2 Dec, tonight |
 | 5 | The Saturday slot: the front door, or one real phone call to your own phone? | Developer | Fri 4 Dec, 12:00 |
 | 6 | Is there a personal Meta test app and number for the one real WhatsApp send? | Developer | Fri 4 Dec |
-| 7 | Decided on 2 Dec: `git init` and local commits. A push needs the words "push it". Which GitHub account owns the repository, and is it private or public? | Developer | Before the first push |
+| 7 | Decided on 2 Dec: a private GitHub repository on the `Nithish7680` account. Each push needs the words "push it". | Developer | Done |
 | 8 | Keep the old OpenAI, ElevenLabs and Wispr path as the keyless fallback? The default is yes, and we do not extend it. | Developer | Thu 3 Dec |
 | 9 | Do you want a public link for the judges, with a daily cost limit of USD 2.50? | Developer | Fri 4 Dec |
 | 10 | Who speaks Hindi for the tests and the video? | Developer | Fri 4 Dec |
