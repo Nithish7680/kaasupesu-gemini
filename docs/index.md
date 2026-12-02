@@ -1,0 +1,45 @@
+---
+type: index
+ste: false
+---
+
+# Index
+
+Job of this note: list every note of this vault, with one line for each. Add a line when you add a note.
+
+## Start here
+
+- [CLAUDE.md](../CLAUDE.md): the rules for agents and the project memory. Read it first.
+- [README.md](../README.md): what KaasuPesu is and how to run it.
+- [llms.txt](../llms.txt): the same map, for language models.
+
+## Note types
+
+| Type | Folder | Job |
+|---|---|---|
+| index | docs/ | This note. The only list of notes. |
+| decision | docs/decisions/ | One decision and its reasons. Frozen once accepted. |
+| daily | docs/daily/ | The log of one day, oldest entry first. |
+| work-order | docs/work-orders/ | One task for one agent, with its result. |
+| reference | docs/ | A stable description, for example the stack. |
+
+The template for each type is in `docs/templates/`. A new type gets its first note and its template on the same day.
+
+## Reference notes
+
+- [STACK.md](STACK.md): the stack of the Gemini Live prototype, the costs, the plan and the open decisions. Read it second.
+
+## Decisions
+
+- [0001-vault-architecture.md](decisions/0001-vault-architecture.md): how this vault is built. Status: proposed.
+- [0002-gemini-live-stack.md](decisions/0002-gemini-live-stack.md): the voice stack, and the earlier decisions it reverses. Status: proposed.
+
+## Legacy notes
+
+These notes describe the Wispr entry, not the Gemini build. They are stale. Do not cite them as current. Nobody rewrites them until the Gemini design is fixed.
+
+- [PRD.md](PRD.md): the product requirements of the Wispr entry.
+- [ARCHITECTURE.md](ARCHITECTURE.md): the architecture of the Wispr entry.
+- [ENGINEERING.md](ENGINEERING.md): how the Wispr entry was built and checked.
+- [round1.md](round1.md): the Round 1 texts. Never reword them.
+- [idea-submission.md](idea-submission.md): the text sent to the Gemini hackathon form. Never reword it.

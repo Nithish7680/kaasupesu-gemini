@@ -1,0 +1,14 @@
+{
+  "types": {
+    "type": "text",
+    "status": "text",
+    "date": "date",
+    "read_on": "date",
+    "ste": "checkbox",
+    "agent": "text",
+    "superseded_by": "text",
+    "sources": "multitext",
+    "covers": "multitext",
+    "writes": "multitext"
+  }
+}

@@ -1,0 +1,176 @@
+# KaasuPesu for Build with Google Gemini
+
+Project memory for anyone, human or Claude, working in this folder. Read it before changing anything.
+Update it in the same change whenever the goal, a decision, or what has been verified changes.
+
+## What this is
+
+A copy of the KaasuPesu prototype (a voice agent that chases unpaid bills for small Indian suppliers), made on
+29 Nov 2026 to enter Hack2skill's **Build with Google Gemini**: https://hack2skill.com/event/buildwithgemini/
+
+The original lives in `../hackathon` and is the entry for a different competition (the Wispr voice-first India
+build, due 30 Nov 2026). **Do not change that folder from here, and do not push anything to its repo.**
+Git started here on 2 Dec 2026 (local commits only). **Nothing is pushed anywhere: a push, of a branch or a tag,
+needs the owner's words "push it".** There is no `.env`; keys are never copied or committed. The first commit is
+the copied Wispr prototype, so the history shows what was built for this event.
+
+**Read `docs/STACK.md` second: it holds the stack, the plan, the budget and the open decisions.** The vault index is
+`docs/index.md`. Private notes are in `docs/private/`, which git ignores. Read `docs/private/terms-notes.md`
+before any push or submission.
+
+The copied docs (`docs/PRD.md`, `ARCHITECTURE.md`, `ENGINEERING.md`, `docs/round1.md`, `README.md`, `llms.txt`)
+describe the Wispr entry. They are stale for this event until someone rewrites them.
+
+## Prototype stage (shortlisted 2 Dec 2026; the build window ends 6 Dec, evaluation 7 to 13 Dec)
+
+The idea was shortlisted. The team's feedback, word for word: "Practical MSME bill-chasing agent addressing
+cross-language buyer calls with a deterministic rules engine. Upgrade the prototype by integrating Gemini Live native
+audio for natural Tamil/Hindi phone conversations, automating live WhatsApp/telephony hooks, and proving
+collection-rate lift." The email also carries a Google Cloud credits coupon, which the owner redeems; keys never go in
+chat or in git.
+
+On 2 Dec this folder was refreshed from `../hackathon` at `05ac3db` (the Wispr entry as submitted): `npm test` 94/94.
+`../hackathon` is never changed from here.
+
+### Done means (from PS 04's "Expected output", plus what we promise)
+
+| # | Check | How to verify |
+|---|---|---|
+| 1 | A live voice call on Gemini Live with natural turn-taking and at least one interruption: when the buyer cuts in, the agent stops and the playback queue is flushed | a recorded run; a unit test that an `interrupted` server message flushes playback |
+| 2 | Speech in more than one language or code-switched (Hinglish, Tanglish), once with background noise | a recorded run with its transcript |
+| 3 | At least one backend action triggered by the spoken request through a tool call (a mocked ledger is fine): `record_promise` changes the bill's status | `npm test` for the tool handlers; the run |
+| 4 | Response latency on screen for every turn, defined once as the end of the buyer's speech to the first audio chunk | a unit test of the calculation; the run |
+| 5 | The promise check runs on the buyer's own transcribed words, not the model's paraphrase; the legal line is decided in code before the session | `npm test` |
+| 6 | No Google credential reaches the browser; the browser gets only our own one-use ticket (60 s) | a test that no response and no tracked file carries a key-shaped string |
+| 7 | The judges' path still works: `docker compose up` with no keys serves the page (image: `node:24-alpine` plus `npm ci --omit=dev --ignore-scripts`), and `npm test` passes | the Docker no-key test, the original Done-means row 8, and `npm test` |
+| 8 | Value is measured, not claimed: tool-call accuracy and false-promise rate on the existing buyer-line fixtures (agent quality), plus cost and latency per call. "Collection-rate lift" is not claimed: it needs a real pilot | a script and its result in the log |
+
+Stretch, only after 1 to 8: real telephony (the Live API's partner integrations, such as Twilio) and a real WhatsApp
+send. Both need accounts and numbers: personal accounts only, and no business connector or account is used without
+the owner's explicit OK (see the private note). The optional Gemini Enterprise text agent (the "front door") is in
+`docs/STACK.md`; Spike 2 decides if it is built.
+
+### Decisions
+- **A Node relay between the browser and Gemini Live (2 Dec; reverses "browser direct", 29 Nov).** Google gives
+  one-use browser tokens for the Developer API only; the Agent Platform Live API is server to server. The relay holds
+  the service-account login, the tools, the ledger and the cost meter. The SDK `@google/genai` runs in one adapter,
+  `ws` serves the browser socket, and a raw WebSocket adapter is the fallback. No Python and no ADK in the voice
+  path. Reasons: `docs/decisions/0002-gemini-live-stack.md` and `docs/STACK.md`.
+- **Four folders and two edges** (`src/domain`, `application`, `adapters/browser`, `adapters/server`; `public/app.js`
+  and `server.js`), enforced by an architecture test and a static-file test. This reverses "no layer folders" (28 Nov).
+- **The Obsidian vault** (`docs/index.md`, relative Markdown links, `npm run check:vault`) and **ASD-STE100 notes**
+  (`scripts/ste-check.mjs`; a note with `ste: true` must pass) are how we write. See decision 0001.
+- **Tool arguments are the model's paraphrase**, so the hedge and negation checks run on the buyer's own transcribed
+  words; the tool takes the raw date phrase and code resolves it against the pinned 20 Nov 2026.
+- **The legal line is decided by `legalLineApplies` before the session** and goes into the instructions only when true.
+- **On an interruption the browser flushes its playback queue**, or the agent seems to keep talking.
+
+### Open (needed from the owner; the full list is "Open decisions" in `docs/STACK.md`)
+1. `Billing > Credits` after redeeming the coupon: scope, end date and the account that pays. Also a new Google Cloud
+   project made for this build (the active `gcloud` project today was not made for it). This decides Spike 1.
+2. The prototype-stage page: what is submitted, and the exact deadline hour on 6 Dec (the email text was cut off).
+3. The Saturday slot: the Gemini Enterprise text agent, or one real phone call to the owner's own phone.
+4. "push it" for the first push, with the GitHub account (two are logged in to `gh`) and private or public.
+
+## What the event page says (read 29 Nov 2026)
+
+- Theme: "Four Problems. Gemini Enterprise at the Centre." The four problem statements: PS 01 Voice-Powered
+  Enterprise Knowledge & Decision Agent; PS 02 Voice-Driven Agentic Workflow Automation; PS 03 Customer & Frontline
+  Voice Agents; PS 04 Open Innovation: Real-World Voice AI with Google Gemini. The page truncates each statement.
+- Two stages. Idea submission (pick one statement and say how you'd solve it) closes **3 Dec 2026, 11:59 pm IST**.
+  If shortlisted: a working prototype and a 1 to 2 minute demo video, built "on Gemini Enterprise"; $100 in Google
+  Cloud credits. Prototype evaluation 7 to 13 Dec; top teams 15 Dec; finale 18 to 19 Dec.
+- Judging: use case and business impact 20%+, **Gemini Enterprise capability 25%+** ("depth and correctness of
+  Gemini Enterprise usage"), product quality and execution 25%+, innovation and presentation 20%+, user-generated
+  content 10%+ (posts about the build, tagging Google Cloud, YourStory and Hack2skill, #BuildwithGemini).
+- Teams of 1 to 4. **Working professionals only; students are not eligible. India only.** Free.
+
+## Open questions (check before building anything)
+
+1. Eligibility under the Terms is not resolved. The details are in `docs/private/terms-notes.md` (not in
+   git). If shortlisted: a 7 minute demo and 3 minutes of questions, and every member present at each checkpoint.
+2. "Gemini Enterprise" is the product named in the judging, not only the Gemini API. What it means for a voice
+   agent (its agent tools, Google Cloud services, or only the Gemini models) is not known. The code has no Gemini
+   today: it reads with OpenAI, speaks with ElevenLabs and listens with Wispr.
+3. Which problem statement KaasuPesu fits (resolved: PS 04 was chosen and shortlisted on 2 Dec). PS 04 (Open Innovation; its visible text names micro-enterprises) looks
+   closest, PS 02 (its text mentions updating a ledger) second, PS 03 weaker. The page cuts every statement off at
+   "Read more"; read the full text after logging in. A draft idea for PS 04 is in `docs/idea-submission.md`.
+4. **The full PS 04 text (pasted by the owner, 29 Nov) does not match the design in the draft form answers and
+   deck.** It asks for a real-time voice agent built on Gemini's native audio-to-audio (for example the Gemini Live
+   API on Google Cloud), with natural turn-taking, mid-sentence interruptions, code-switched speech, noise
+   resilience, "meaningful Gemini usage" beyond transcribing, at least one real backend action (a mock is fine) and
+   visible latency. The loop to show is Voice, Understanding, Gemini Reasoning, Action Execution, Measurable Outcome.
+   The submission must define the target user and setting, the operational friction, the action execution path, and
+   commercial viability (ROI and unit economics). KaasuPesu today is a turn-based, tap-to-talk pipeline (speech to
+   text, labelling, rules, text to speech) whose model never writes what is said. Resolved the same day: the owner
+   asked for the submission to be updated, so version 2 of the form answers and the deck (`docs/idea-submission.md`,
+   `deck/KaasuPesu-idea-deck-v2.pdf`) put the buyer call on Gemini Live with tool calls and the rules engine kept as
+   tool-side checks. The Live agent itself is not built.
+
+## Rules carried over from the original
+
+- Simplicity first: no build step, no framework, no database. Two direct dependencies are planned (`@google/genai`
+  and `ws`; decision 0002). Add no other without a reason written here.
+- Surgical changes; tests first with the red run shown; every claim gets a check, and the result goes in a
+  verification log here. One change for each commit. A person reads every diff.
+- `npm test` must pass (Node 24; `export PATH="$HOME/.local/node/bin:$PATH"` on this Mac). `npm start` serves
+  http://localhost:8787. `npm run check:vault` checks the notes. `node scripts/ste-check.mjs <file>` checks the style.
+- Notes follow the ASD-STE100 Issue 9 rules, self-checked. Never write "compliant" or "certified".
+
+## Verification log
+
+- 2026-12-02 (Spike 1 script, tested offline): `spikes/spike1/` holds `spike1.mjs` (115 lines), `make-clips.sh` and
+  `fake-live-server.mjs`. Its own `package.json` pins `@google/genai` 3.6.1 and `ws` 8.23.1 exactly, so the root stays
+  install-free. The calls match the SDK's type definitions (`Behavior.BLOCKING`, `sendRealtimeInput`,
+  `sendToolResponse`, and the `interrupted`, `toolCallCancellation`, `voiceActivity` and `usageMetadata` fields). With
+  no credentials it stops with a clear message and exit 2. Against the fake Live server, which tests the script and not
+  Google, all four measurable checks pass (exit 0; first reply 362 ms after the cut-in clip). **Not run against
+  Google:** that needs `GOOGLE_CLOUD_PROJECT` and `gcloud auth application-default login`, which only the owner can do.
+- 2026-12-02 (stack, decision 0002, git): `docs/STACK.md` and `docs/decisions/0002-gemini-live-stack.md` pass the STE
+  check with 0 errors and 0 warnings (STACK.md: 315 sentences). The checker took one new test, written first and red,
+  for the month "May" read as the modal verb "may"; then green. `npm test` **144/144**; `npm run check:vault` **6/6**.
+  Private text moved to `docs/private/` (ignored by git) before the first commit. A scan of the files to be committed
+  finds no key-shaped string (only the `xi-api-key` header name and a `sk-test` test value) and no `.env`. Packages,
+  read on the npm registry: `@google/genai` 3.6.1 (the `latest` tag, published 18 Nov 2026; needs Node 22 or later;
+  depends on `ws` and `google-auth-library`) and `ws` 8.23.1 (published 27 Nov). Not checked yet: a Live session, the
+  coupon scope, Spike 2, any push.
+
+- 2026-11-29 (later): version 2 of the form answers and the deck, rewritten for the full PS 04 text. The owner had
+  already submitted version 1 and said they will upload again (the form has an option). The buyer call is now on Gemini
+  Live (`gemini-3.8-live`) with five tools and the rules engine as tool-side checks; the Live agent is not built. Read in
+  Google's pages today: the Live API has barge-in, function calling, 16 kHz in and 24 kHz out, partner integrations
+  (Twilio, LiveKit, Daily, Voximplant), 99 languages including Hindi and Tamil, and audio sessions of up to 15 minutes;
+  Gemini 3.8 Live audio costs $3.00 in and $12.00 out per 1M tokens. Unit economics, from sourced prices and stated
+  assumptions: about ₹11 per chased bill, about ₹550 saved, about 50 times. `deck/KaasuPesu-idea-deck-v2.pdf`: 12 pages,
+  16:9, 1.44 MB; the render checks pass; pypdf finds all 23 required headings and figures, and the draft note is gone.
+  The old DRAFT PDF was deleted. Not checked: Tanglish and Hinglish quality and noise on Gemini Live, how silence is
+  billed, real telephony, whether an ADK agent registered in Gemini Enterprise is what the hackathon means, and the team
+  name and leader on slide 1.
+- 2026-11-29: the idea deck, rebuilt from the official template's 12 slides in HTML: `deck/deck.html`, printed by
+  `deck/render.mjs` (headless Chromium) to `deck/KaasuPesu-idea-deck-DRAFT.pdf`. It uses the template's own
+  background images, recompressed, and Google Sans from Google Fonts, because the template's embedded fonts are
+  MTX-compressed and could not be converted. Result: 12 pages, 16:9, 1.45 MB; the render checks pass (12 slides, font
+  loaded, no overflow, under 5 MB); pypdf finds text on pages 1 to 11 (page 12 is the template's image-only Thank
+  you); PDFKit draws pages 2, 5, 9 and 10 correctly, with the rupee sign. Facts used, from Google's own pages read
+  today: Gemini 3.5 Transcribe lists Hindi and English (India) but not Tamil, at about $0.005 a minute; Gemini TTS
+  lists Hindi and Tamil; Gemini Enterprise registers ADK and A2A agents. Not done: the team name and leader on slide 1
+  came from the owner's roadmap page and need confirming (edit `FIELDS` in `render.mjs`); slide 9 holds a draft note to
+  remove, and its Gemini Enterprise design is only proposed; Gemini prices for reading and speech are not checked. The
+  PDF stays named DRAFT until those are settled. The form's stack answer was revised to match the deck. Checked after
+  review: the full Gemini 3.5 Transcribe page lists 81 languages and no Tamil (it also says it detects "85+", so Tamil
+  may still work; untested). The code has no per-buyer pause or first-call approval (they came from the Round 1 text),
+  so the deck calls them planned; the code only asks for the owner's yes before each call. The owner is heard in Tamil
+  and English (`LISTEN_LANGUAGES.owner`), not Hindi; the deck now says so.
+- 2026-11-29: the idea form (pasted by the owner) has a Challenges dropdown; four text fields of 1,024 characters
+  (idea, problem, technology stack, impact); a deck upload (PDF, up to 5 MB, "must use the official template", whose
+  link was not in the paste and is not on the public event page); and "Should this attempt be taken forward for
+  evaluation?" (Yes / Not this one). The four answers are in `docs/idea-submission.md`, each counted under 1,024.
+  Still open: the Gemini Enterprise sentence in the stack answer, and the deck.
+- 2026-11-29: Gemini facts checked against Google's speech-generation page: Hindi and Tamil are listed for Gemini
+  text-to-speech (`gemini-3.8-flash-tts`, `gemini-3.8-flash-lite-tts`). Not checked: Hindi and Tamil speech *input*,
+  the Live API and the models page (the fetch was denied), and what Gemini Enterprise offers (its page returned only
+  a title). The idea draft's "Where Gemini sits" assumes Gemini can read a Tanglish voice note; confirm that.
+- 2026-11-29: read the Terms and Conditions (the Google Doc published at the link on the event page, about 2,100
+  words); what it says is under "Open questions" above.
+- 2026-11-29: folder created by copying `../hackathon` without `.git`, `.env`, `deck/`, `node_modules` and
+  `docs/submission.md`. `npm test` in this folder: **77/77 pass** (Node 24.22.0), so the copy runs as the original does.

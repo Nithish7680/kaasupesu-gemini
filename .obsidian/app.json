@@ -1,0 +1,12 @@
+{
+  "useMarkdownLinks": true,
+  "newLinkFormat": "relative",
+  "alwaysUpdateLinks": true,
+  "newFileLocation": "folder",
+  "newFileFolderPath": "docs",
+  "attachmentFolderPath": "docs/attachments",
+  "userIgnoreFilters": ["deck/", "brand/", "node_modules/"],
+  "showUnsupportedFiles": false,
+  "showInlineTitle": false,
+  "strictLineBreaks": true
+}
