@@ -19,7 +19,7 @@ The model hears and speaks. The code decides what happens. A rules engine checks
 
 We use no Python and no Agent Development Kit (ADK) in the voice path. An optional text agent in Node can join the Gemini Enterprise app. A test on 2 Dec decides if we build it.
 
-Three facts are still open. We do not know what the USD 100 coupon pays for. We do not know what the hackathon needs at the prototype stage. We do not know what the jury counts as Gemini Enterprise usage. The section "Open decisions" lists them.
+The organisers' email of 2 Dec sets the target: a prototype that works on Gemini Enterprise, and a demo video of 1 to 2 minutes. The deadline is 23:59 IST on 6 Dec. Two facts are still open. We do not know if the coupon pays for the Live API. We do not know what the jury counts as Gemini Enterprise usage.
 
 ## The stack
 
@@ -420,7 +420,7 @@ Notes with `ste: true` must pass with no error. Notes that quote outside text ha
 | # | Question | Who | Needed by |
 |---|---|---|---|
 | 1 | Partly answered on 2 Dec: the coupon is ₹9,244.13 (USD 100), valid from 1 Dec 2026 to 1 Jan 2027, at list prices. Its scope says "certain usage". The project is `kaasupesu-gemini`. Does the credit cover the Agent Platform Live API? The cost table answers it on 3 Dec. | Developer | Thu 3 Dec |
-| 2 | What must the prototype stage contain, and at what hour is the deadline on 6 Dec? | Organisers | Wed 2 Dec |
+| 2 | Answered on 2 Dec by the organisers' email: a prototype that works on Gemini Enterprise, and a demo video of 1 to 2 minutes. The deadline is 23:59 IST on 6 Dec. | Organisers | Done |
 | 3 | What counts as Gemini Enterprise usage for a voice agent? Does a key from AI Studio count? Is ADK or an app registration required? | Organisers | Fri 4 Dec, 12:00 |
 | 4 | Which Google account signs in to the Gemini Enterprise app, and does it hold the Admin role on the project? | Developer | Wed 2 Dec, tonight |
 | 5 | Decided on 2 Dec: the Saturday slot is one real phone call to the developer's own phone. Spike 2 and the front door move to the roadmap. | Developer | Done |

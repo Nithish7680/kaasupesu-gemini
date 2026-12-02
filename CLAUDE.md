@@ -73,7 +73,9 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
    `kaasupesu-gemini` (under the owner's organization, billing linked, Vertex AI enabled). `gcloud` uses the profile
    `kaasupesu`, and the application-default login is the same account. Budgets: alerts on the project (₹9,244), a
    Vertex AI spend cap (₹7,400; alerts fixed at 50/80/100%), and alerts on the whole billing account (₹10,000).
-2. The prototype-stage page: what is submitted, and the exact deadline hour on 6 Dec (the email text was cut off).
+2. Answered 2 Dec (organisers' email): submit a working prototype built with Gemini Enterprise and a 1 to 2 minute
+   demo video, by 6 Dec 11:59 PM IST. Check that every submission link opens for someone signed out: the GitHub repo
+   is private today.
 3. Decided 2 Dec: the Saturday slot is one real phone call to the owner's own phone (Twilio Media Streams into the
    relay). Spike 2 and the Gemini Enterprise text agent are roadmap. Before 18:00 on Friday the owner needs a Twilio
    account (the free trial first; upgrade, about USD 20 of own money, only if a test shows the trial blocks the audio
