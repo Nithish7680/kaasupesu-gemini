@@ -289,11 +289,45 @@ const REPLY = {
   promiseVerb: /\b(denge|de denge|kar denge|kar dunga|karenge|pay|clear|bhej denge|kudukkuren|kudukkaren|pannidren|pannidaren|tharen|transfer)\b/,
   annoyed: /\b(baar baar|pareshan|irritat\w*|disturb\w*|stop calling|mat karo|gussa|tension|bothering)\b/,
 };
-const NEGATION = /\b(nahi|nahin|not|never|cant|cannot|wont|dont|illa|illai|mudiyaadhu|mudiyadhu|mushkil|mat)\b|\b\w+ t\b/;
+const NEGATION = /\b(nahi|nahin|not|never|cant|cannot|wont|dont|illa|illai|mudiyaadhu|mudiyadhu|mushkil|mat|maatten|matten|maattom|mattom|vendaam|vendam)\b|\b\w+ t\b/;
 const NOT_A_NEGATION = /\b(no problem|not a problem|koi baat nahi|no issues?)\b/g;
-const HEDGE = /\b(maybe|perhaps|shayad|koshish|try|dekhte|dekhenge|hopefully|paakalam|paakkalam|let me see|will see)\b/;
+const HEDGE = /\b(maybe|perhaps|shayad|koshish|try|dekhte|dekhenge|hopefully|paakalam|paakkalam|let me see|will see|muyarchi|oruvelai|theriyala|theriyadhu)\b/;
 const REASON_LIMIT = 120;
 const MAX_PROMISE_DAYS = 90;
+
+// A live call transcribes the buyer in Devanagari, in Tamil script or in English letters. The reply rules read English
+// letters only, so the native words they need are rewritten first. A phrase comes before a word inside it, so that
+// "no problem" (कोई बात नहीं, பரவாயில்லை) is not read as "no" (नहीं, இல்லை), and "by tomorrow" (कल तक) keeps its "kal".
+const NATIVE_TO_ROMAN = Object.freeze([
+  ['कोई बात नहीं', 'koi baat nahi'], ['पता नहीं', 'pata nahi'], ['अभी नहीं', 'abhi nahi'], ['कल तक', 'kal tak'],
+  ['பரவாயில்லை', 'no problem'], ['பரவால்ல', 'no problem'],
+  ['तारीख़', 'tareekh'], ['तारीख', 'tareekh'], ['तारिख', 'tareekh'], ['तक', 'tak'], ['परसों', 'parson'], ['आज', 'aaj'],
+  ['जनवरी', 'january'], ['फ़रवरी', 'february'], ['फरवरी', 'february'], ['मार्च', 'march'], ['अप्रैल', 'april'],
+  ['जुलाई', 'july'], ['जून', 'june'], ['अगस्त', 'august'], ['सितंबर', 'september'], ['सितम्बर', 'september'],
+  ['अक्टूबर', 'october'], ['अक्तूबर', 'october'], ['नवंबर', 'november'], ['नवम्बर', 'november'],
+  ['दिसंबर', 'december'], ['दिसम्बर', 'december'],
+  ['कर देंगे', 'kar denge'], ['दे देंगे', 'de denge'], ['भेज देंगे', 'bhej denge'], ['कर दूंगा', 'kar dunga'],
+  ['कर दूँगा', 'kar dunga'], ['करेंगे', 'karenge'], ['देंगे', 'denge'], ['पेमेंट', 'payment'], ['ट्रांसफर', 'transfer'],
+  ['कर दिया', 'kar diya'], ['हो गया', 'ho gaya'], ['बाद में', 'baad mein'],
+  ['नहीं', 'nahi'], ['नहिं', 'nahi'], ['नही', 'nahi'], ['मत', 'mat'], ['मुश्किल', 'mushkil'],
+  ['शायद', 'shayad'], ['कोशिश', 'koshish'], ['देखते', 'dekhte'], ['देखेंगे', 'dekhenge'],
+  ['ஜனவரி', 'january'], ['பிப்ரவரி', 'february'], ['மார்ச்', 'march'], ['ஏப்ரல்', 'april'], ['ஜூன்', 'june'],
+  ['ஜூலை', 'july'], ['ஆகஸ்ட்', 'august'], ['செப்டம்பர்', 'september'], ['அக்டோபர்', 'october'],
+  ['நவம்பர்', 'november'], ['டிசம்பர்', 'december'],
+  ['தேதி', 'thethi'], ['ஆம்', 'aam'], ['க்குள்', 'kkulla'], ['குள்', 'kulla'], ['நாளைக்கு', 'naalaikku'],
+  ['நாளை', 'naalai'], ['இன்று', 'indru'],
+  ['கொடு', 'kudukkuren'], ['குடு', 'kudukkuren'], ['தரேன்', 'tharen'], ['பண்ணிடு', 'pannidren'],
+  ['முடியாது', 'mudiyaadhu'], ['இல்லை', 'illai'], ['இல்ல', 'illa'], ['மாட்டே', 'maatten'], ['மாட்டோ', 'maatten'],
+  ['வேண்டாம்', 'vendaam'],
+  ['பார்க்கலாம்', 'paakalam'], ['முயற்சி', 'muyarchi'], ['ஒருவேளை', 'oruvelai'], ['தெரியல', 'theriyala'],
+  ['தெரியாது', 'theriyadhu'],
+]);
+const DEVANAGARI_DIGIT = /[०-९]/g;
+
+export function romanise(text) {
+  const digits = String(text ?? '').replace(DEVANAGARI_DIGIT, (digit) => String(digit.charCodeAt(0) - 0x0966));
+  return NATIVE_TO_ROMAN.reduce((out, [native, roman]) => out.split(native).join(` ${roman} `), digits);
+}
 
 // A promise is a date the buyer can actually mean: today or within the next 90 days.
 export function isPlausiblePromise(date, today) {
@@ -304,9 +338,10 @@ export function isPlausiblePromise(date, today) {
 
 // A date only counts as a promise when it is not negated, not hedged and plausible; otherwise the reply is vague.
 export function classifyReply(text, today) {
-  const t = normalise(text);
+  const source = romanise(text);
+  const t = normalise(source);
   const plain = t.replace(NOT_A_NEGATION, ' ');
-  const date = findDate(text, today, 'future');
+  const date = findDate(source, today, 'future');
   const annoyed = REPLY.annoyed.test(t);
   const answer = (intent, extra = {}) => ({
     intent, date: null, reason: '', tone: annoyed ? 'annoyed' : (intent === 'vague' ? 'unsure' : 'calm'), ...extra,
