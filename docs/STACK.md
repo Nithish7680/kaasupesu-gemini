@@ -264,7 +264,7 @@ The developer picked one real phone call for Saturday. The call goes from Twilio
 
 Before 18:00 on Fri 4 Dec, the developer does these steps.
 
-1. Make a Twilio account and upgrade it from the trial. Our research says the trial blocks the audio stream.
+1. Make a Twilio account on the free trial. Our research says the trial blocks the audio stream, so we test that first. Upgrade only if the test fails.
 2. In the voice geo permissions of Twilio, turn on India.
 3. Buy one Twilio number with voice. It is the caller ID.
 
