@@ -129,6 +129,25 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-02 (live call in the browser, real Gemini): with LIVE_CALLS=1 the buyer's phone calls on Gemini Live.
+  New: `src/application/live-turns.js` (socket events to the call's turns; 16 tests, red first, the main one on Spike 1
+  run 1 replayed through the relay); `src/adapters/browser/live-client.js` (mic, then ticket, then socket; 16 kHz PCM16
+  frames up from `capture-worklet.js`; the 24 kHz voice plays at once and is dropped on "interrupted"; exactly one
+  'ended'); the hook in `public/app.js` (a failure before Gemini answers falls back to the simulated call; after a
+  promise the call hangs up once the confirmation has played). The layout fit and the Theme menu moved to
+  `src/adapters/browser/screen.js`; app.js is 855 lines and the ratchet went from 867 to 855. Checks: `npm test`
+  **208/208**; arch-scan 15 files, 0 violations; headless Chromium, no keys: **10/10** (theme, fit, the scripted call,
+  zero console errors). Headless Chromium with a fake mic against real Gemini (asia-south1), on the demo path (note,
+  read-back, "Aamaa"): **13/13**: the opening with its gloss, "30 तारीख तक कर देंगे।", "record_promise → recorded
+  (30 November)", Gemini's Hindi confirmation, the call hung up by itself, "Promise at 0:xx" in Owner chat, Bills shows
+  Promised, reply gap 1.6 s (an upper bound; the clip ends with 1.2 s of silence), zero console errors, so
+  `connect-src 'self'` allows the ws socket. Barge-in pass (the clip starts 1.5 s into the opening): **6/6**,
+  "interrupted" arrived and the promise was still recorded. Found: Gemini sends one usage report per turn (53 output
+  audio tokens for about 2 s of opening, then 118 for about 4 s of confirmation), so the page adds them up (the
+  barge-in call: USD 0.0028 of audio at list price); the "last usage message USD 0.0031" below covers one turn only.
+  Not checked: echo through laptop speakers (one real run by the owner before the video), a real microphone, Safari
+  and Firefox (the 16 kHz AudioContext is a Chrome path). No independent review ran. Not pushed.
+
 - 2026-12-02 (live call through our server, real Gemini): `node scripts/live-check.mjs` starts server.js with
   LIVE_CALLS=1, gets a ticket for Ramesh (hi), opens /live as the page does, waits for the opening, then plays the
   Spike 1 Hindi promise clip. **PASS:** 88 audio chunks of the opening; heard "30 तारीख तक कर देंगे।"; the gate recorded

@@ -209,6 +209,10 @@
   .who { display: block; font: 0.7rem var(--mono); color: var(--muted); margin-bottom: 1px; }
   .turn.buyer .who { color: var(--ink); font-weight: 700; }
   .turn.buyer > div { border-left: 3px solid var(--accent); padding-left: 10px; }
+  .turn.tool > div { font: 0.78rem var(--mono); color: var(--muted); }
+  /* The live call: a status line and the Hang up button in place of the sample replies and the text box */
+  .live-bar { justify-content: space-between; flex: none; }
+  .live-bar .hang-up { background: var(--live); color: #fff; border-radius: 999px; padding: 10px 22px; }
 
   .muted { color: var(--muted); }
   .small { font-size: 0.8rem; }

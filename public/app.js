@@ -9,6 +9,8 @@ import {
 import { daysBetween } from '/src/parse.js';
 import { WAV_RATE, encodeWav } from '/src/audio.js';
 import { setUpScreen } from '/src/adapters/browser/screen.js';
+import { openLiveCall } from '/src/adapters/browser/live-client.js';
+import { applyLiveEvent, liveStats, liveStatus, startLiveCall } from '/src/application/live-turns.js';
 import {
   initialOwnerState, ownerStep, startCall, callStep, summarizeCall, billStatus, applyCallOutcome, formatOffset,
 } from '/src/flows.js';
@@ -46,7 +48,7 @@ const $tabs = document.querySelectorAll('[data-tab]');
 
 let app = {
   tab: 'owner',
-  config: { stt: false, tts: false, llm: false },
+  config: { stt: false, tts: false, llm: false, live: false },
   sound: true,
   busy: false,
   listening: null,
@@ -416,6 +418,11 @@ function beginCall(billId) {
     notice('Finish the current call first.');
     return;
   }
+  if (app.config.live) beginLiveCall(billId);
+  else beginScriptedCall(billId);
+}
+
+function beginScriptedCall(billId) {
   const bill = billById(billId);
   const contact = contactById(bill.contactId);
   const { state, replies } = startCall({ bill, contact, owner: OWNER, today: TODAY });
@@ -429,6 +436,45 @@ function beginCall(billId) {
   speakAll(replies);
 }
 
+// A live call on Gemini. Gemini speaks the opening itself, so the live path never queues its lines, and the owner's
+// last line plays out first, or Gemini would hear it through the microphone. If the call cannot start before Gemini
+// answers (no microphone, a contact the server does not know, no network), the simulated call runs instead.
+let liveLine = null; // the open live call: { hangUp }
+
+async function beginLiveCall(billId) {
+  const bill = billById(billId);
+  const contact = contactById(bill.contactId);
+  const call = startLiveCall({ bill, contact, owner: OWNER, today: TODAY }, { now: performance.now(), callTime: callClock() });
+  update({ call, chat: [...app.chat, { who: 'note', text: `Calling ${contact.name} (${contact.business}) on Gemini Live…` }] });
+  if (STACKED.matches) $buyerPhone.scrollIntoView({ block: 'start' });
+  try {
+    await speechQueue;
+    liveLine = await openLiveCall({ bill, onEvent: onLiveEvent });
+  } catch (err) {
+    console.warn('Live call unavailable:', err.message);
+    update({ call: null, chat: [...app.chat, { who: 'note', text: `Live call unavailable (${err.message}). Simulated call instead.` }] });
+    beginScriptedCall(billId);
+  }
+}
+
+// Each socket event gives a new call (src/application/live-turns.js). Gemini's words in pieces need no redraw: they
+// show when the turn ends, so a press on Hang up is never lost to a redraw.
+function onLiveEvent(event) {
+  const { call } = app;
+  const next = applyLiveEvent(call, event, performance.now());
+  if (next === call) return;
+  if (next.live.closing && !call.live.closing) liveLine?.hangUp({ afterPlayback: true });
+  if (event.type === 'error') notice(next.live.error);
+  if (next.state.ended) {
+    liveLine = null;
+    finishCall(next, { bill: billById(next.billId), contact: contactById(next.contactId), owner: OWNER, today: TODAY }, []);
+  } else if (event.type === 'said') {
+    app = { ...app, call: next };
+  } else {
+    update({ call: next });
+  }
+}
+
 // Wispr Flow types where the cursor is, so when the conversation moves to the other phone, the cursor goes with it.
 function moveCursor(form) {
   if (!document.activeElement?.closest?.('form[data-form]')) return;
@@ -437,7 +483,7 @@ function moveCursor(form) {
 
 async function buyerSays(raw, source, audioUrl = null) {
   const { call } = app;
-  if (!call || call.state.ended || app.busy) return;
+  if (!call || call.live || call.state.ended || app.busy) return; // a live call hears the microphone, not the text box
   const at = elapsed(call);
   const text = String(raw ?? '').trim();
   if (!text) {
@@ -499,9 +545,9 @@ function playMoment(billId, callIndex) {
 function render() {
   const focusedForm = document.activeElement?.closest?.('form')?.dataset.form;
   $tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.tab === app.tab)));
-  const { stt, tts, llm } = app.config;
+  const { stt, tts, llm, live } = app.config;
   const keyNote = llm ? '' : ' · OpenAI key not set'; // so a judge running without keys sees why it's the rules
-  $mode.textContent = `${stt ? 'Wispr' : 'browser'} listening · ${tts ? 'ElevenLabs' : 'browser'} voice · ${llm ? 'GPT' : 'rules'} reading${keyNote}`;
+  $mode.textContent = `${stt ? 'Wispr' : 'browser'} listening · ${tts ? 'ElevenLabs' : 'browser'} voice · ${llm ? 'GPT' : 'rules'} reading${live ? ' · Gemini Live calls' : ''}${keyNote}`;
   $sound.textContent = app.sound ? 'Sound on' : 'Sound off';
   $sound.setAttribute('aria-pressed', String(app.sound));
   $ownerLabel.textContent = `Owner · ${OWNER.business}, ${OWNER.city}`;
@@ -573,8 +619,9 @@ function renderSummary(bill, record, index) {
 }
 
 function renderTurn(turn, index, scope, billId = '', callIndex = '') {
-  const who = turn.who === 'agent' ? 'KaasuPesu' : 'Buyer';
-  const body = turn.line ? `${esc(turn.line.text)}${glossOf(turn.line)}` : esc(turn.text);
+  const who = { agent: 'KaasuPesu', tool: 'Tool call' }[turn.who] ?? 'Buyer';
+  const cut = turn.cut ? ' <span class="tag">cut off</span>' : '';
+  const body = turn.line ? `${esc(turn.line.text)}${glossOf(turn.line)}` : `${esc(turn.text)}${cut}`;
   return `<li class="turn ${turn.who}">
     <button type="button" class="time" data-action="play-from" data-scope="${scope}" data-bill="${esc(billId)}" data-call="${esc(callIndex)}" data-turn="${index}" aria-label="Play from ${formatOffset(turn.at)}">▶ ${formatOffset(turn.at)}</button>
     <div><span class="who">${who}</span>${body}</div>
@@ -619,19 +666,24 @@ function renderBuyer() {
   const contact = contactById(call.contactId);
   const bill = billById(call.billId);
   const { language } = call.state;
+  const ringing = call.live && !call.live.ready;
+  const status = call.state.ended ? 'Call ended' : `<span class="live-dot"></span>${ringing ? 'Ringing…' : 'On call'}`;
+  const intro = call.live
+    ? `Live call on Gemini to ${contact.name}, ${contact.business}, at ${call.callTime}. You are ${contact.name}: speak into the microphone. Headphones keep KaasuPesu from hearing itself.`
+    : `Simulated call to ${contact.name}, ${contact.business}, at ${call.callTime}. You are ${contact.name}: reply by voice or type.`;
   return `
     <header class="caller">
       <span class="avatar" aria-hidden="true">${esc(initials(OWNER.business))}</span>
       <strong>${esc(OWNER.business)}</strong>
-      <span class="small">${call.state.ended ? 'Call ended' : '<span class="live-dot"></span>On call'} · KaasuPesu assistant · ${esc(LANGUAGE_LABEL[language])}</span>
+      <span class="small">${status} · KaasuPesu assistant · ${esc(LANGUAGE_LABEL[language])}</span>
     </header>
     <div class="call-scroll">
-      <p class="muted small">Simulated call to ${esc(contact.name)}, ${esc(contact.business)}, at ${esc(call.callTime)}. You are ${esc(contact.name)}: reply by voice or type.</p>
+      <p class="muted small">${esc(intro)}</p>
       <ol class="turns">${call.turns.map((turn, i) => renderTurn(turn, i, 'live')).join('')}</ol>
       ${call.state.billSent ? renderWhatsAppBill(bill, contact, call.state) : ''}
-      ${call.state.ended ? '<p class="note">Call ended. The summary is in Owner chat.</p>' : ''}
+      ${call.state.ended ? `<p class="note">Call ended. The summary is in Owner chat. ${call.live ? esc(liveStats(call.live)) : ''}</p>` : ''}
     </div>
-    ${call.state.ended ? '' : renderCallControls(call, language)}`;
+    ${call.state.ended ? '' : (call.live ? renderLiveControls(call.live) : renderCallControls(call, language))}`;
 }
 
 function renderCallControls(call, language) {
@@ -649,6 +701,12 @@ function renderCallControls(call, language) {
       <button type="button" class="mic${listening ? ' live' : ''}" data-action="buyer-mic">${listening ? 'Stop' : 'No Wispr Flow? Tap to talk'}</button>
     </form>`;
 }
+
+// The live call: the buyer speaks into the microphone, so there are no sample replies and no text box.
+const renderLiveControls = (live) => `<div class="row live-bar">
+    <span class="muted small" role="status">${esc(liveStatus(live))}</span>
+    ${live.ready ? '<button type="button" class="hang-up" data-action="hang-up">Hang up</button>' : ''}
+  </div>`;
 
 function renderWhatsAppBill(bill, contact, state) {
   return `<article class="card wa" aria-label="Simulated WhatsApp bill">
@@ -705,6 +763,7 @@ $stage.addEventListener('click', (event) => {
     'buyer-silence': () => buyerSays('', 'speech'),
     'buyer-mic': () => (mic.target === 'buyer' ? stopListening() : startListening('buyer')),
     'call-bill': () => beginCall(bill),
+    'hang-up': () => liveLine?.hangUp(),
     'toggle-bill': () => update({ openBill: app.openBill === bill ? null : bill }),
     'play-from': () => playTurns(turnsFor(scope, bill, call), Number(turn)),
     'play-moment': () => playMoment(bill, Number(call)),

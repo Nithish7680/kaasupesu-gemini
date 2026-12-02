@@ -7,7 +7,7 @@ import { CONTACTS, OWNER, TODAY } from '../src/lines.js';
 import { startCall } from '../src/flows.js';
 import { createRelay } from '../src/adapters/server/live-relay.js';
 import { billFromRequest } from '../src/adapters/server/live-tickets.js';
-import { applyLiveEvent, startLiveCall } from '../src/application/live-turns.js';
+import { applyLiveEvent, liveStats, liveStatus, startLiveCall } from '../src/application/live-turns.js';
 
 const RUN1 = JSON.parse(readFileSync(new URL('../spikes/spike1/recorded/agent-platform-run1.json', import.meta.url), 'utf8'));
 const REQUEST = Object.freeze({ billId: 'b-ramesh', contactId: 'ramesh', amount: 40000, billDate: '2026-10-12',
@@ -134,10 +134,13 @@ test('the call ends once, and nothing after that changes it', () => {
   }
 });
 
-test('the cost and the reply gaps are kept for the end of the call, and bad numbers are dropped', () => {
-  const call = play(opened(), [{ type: 'usage', usd: 0.0031 }, { type: 'usage', usd: null }, { type: 'usage', usd: -1 },
-    { type: 'latency', ms: 812.4 }, { type: 'latency', ms: -5 }, { type: 'latency', ms: 'slow' }], START_MS + 2000);
-  assert.equal(call.live.usd, 0.0031);
+// Gemini sends one usage report per turn, and each turn is billed on its own (two live calls on 2 Dec: 53 output
+// tokens for about 2 s of opening, then 118 for about 4 s of confirmation), so the cost of the call is their sum.
+test('the cost adds up the usage report of each turn, the reply gaps are kept, and bad numbers are dropped', () => {
+  const call = play(opened(), [{ type: 'usage', usd: 0.000636 }, { type: 'usage', usd: null }, { type: 'usage', usd: -1 },
+    { type: 'usage', usd: 0.002142 }, { type: 'latency', ms: 812.4 }, { type: 'latency', ms: -5 },
+    { type: 'latency', ms: 'slow' }], START_MS + 2000);
+  assert.ok(Math.abs(call.live.usd - 0.002778) < 1e-12, String(call.live.usd));
   assert.deepEqual(call.live.gaps, [812]);
 });
 
@@ -163,6 +166,20 @@ test('a scripted call, audio and an unknown event change nothing', () => {
   assert.equal(applyLiveEvent(call, { type: 'audio', data: 'AAAA' }, START_MS), call);
   assert.equal(applyLiveEvent(call, { type: 'goAway' }, START_MS), call);
   assert.equal(applyLiveEvent(call, null, START_MS), call);
+});
+
+test('the status line says when Gemini answers, and the last reply gap once there is one', () => {
+  assert.equal(liveStatus(newCall().live), 'Connecting to Gemini Live…');
+  assert.equal(liveStatus(opened().live), 'Gemini Live is listening');
+  const measured = applyLiveEvent(opened(), { type: 'latency', ms: 1234 }, START_MS + 9000);
+  assert.equal(liveStatus(measured.live), 'Gemini Live is listening · last reply 1.2 s after you stopped');
+});
+
+test('after the call, the gaps and the cost are labelled as an upper bound and a partial list price', () => {
+  assert.equal(liveStats(opened().live), '');
+  const call = play(opened(), [{ type: 'latency', ms: 812 }, { type: 'latency', ms: 1460 }, { type: 'usage', usd: 0.00312 }],
+    START_MS + 2000);
+  assert.equal(liveStats(call.live), 'Reply gaps: 0.8 s, 1.5 s (upper bound). Gemini audio: $0.0031 at list price (partial).');
 });
 
 test('the call it is given is never changed', () => {

@@ -37,6 +37,9 @@ const STATIC = new Map([
   ['/src/flows.js', ['src/flows.js', JS]],
   ['/src/audio.js', ['src/audio.js', JS]],
   ['/src/adapters/browser/screen.js', ['src/adapters/browser/screen.js', JS]],
+  ['/src/adapters/browser/live-client.js', ['src/adapters/browser/live-client.js', JS]],
+  ['/src/adapters/browser/capture-worklet.js', ['src/adapters/browser/capture-worklet.js', JS]],
+  ['/src/application/live-turns.js', ['src/application/live-turns.js', JS]],
   ['/fonts/bricolage-grotesque.woff2', ['public/fonts/bricolage-grotesque.woff2', 'font/woff2']],
 ]);
 const HEADERS = {

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 export const MAX_LINES = 800;
 // A file listed here may keep its current size until it is split, but it must not grow.
-export const RATCHET = Object.freeze({ 'public/app.js': 867 });
+export const RATCHET = Object.freeze({ 'public/app.js': 855 });
 // A flat src/ file keeps its target layer until it moves into its folder. Delete its entry in the same commit.
 export const TRANSITION = Object.freeze({
   'src/lines.js': 'domain',

@@ -89,12 +89,12 @@ test('an import of a missing file and a computed import() are violations', () =>
   assert.deepEqual(rulesOf({ 'src/domain/a.js': 'export const load = (name) => import(name);' }), ['computed-import']);
 });
 
-test('a file over 800 lines fails, and public/app.js may keep 867 lines but not grow', () => {
+test('a file over 800 lines fails, and public/app.js may keep 855 lines but not grow', () => {
   assert.equal(MAX_LINES, 800);
-  assert.equal(RATCHET['public/app.js'], 867);
+  assert.equal(RATCHET['public/app.js'], 855);
   assert.deepEqual(rulesOf({ 'src/domain/big.js': linesOf(801) }), ['size']);
-  assert.deepEqual(rulesOf({ 'public/app.js': linesOf(867) }), []);
-  assert.deepEqual(rulesOf({ 'public/app.js': linesOf(868) }), ['size']);
+  assert.deepEqual(rulesOf({ 'public/app.js': linesOf(855) }), []);
+  assert.deepEqual(rulesOf({ 'public/app.js': linesOf(856) }), ['size']);
 });
 
 // This test passes its own map, so it keeps passing while files move and the live TRANSITION map empties.

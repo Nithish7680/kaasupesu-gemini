@@ -182,7 +182,7 @@ Two guards come first, and each starts as a test that fails.
 - The static-file test starts `server.js` and follows every import and every `addModule(` address. It expects 200 for each browser file. It expects 404 for `/src/adapters/server`, `/server.js` and `/.env`.
 - The architecture test scans static, `export from`, dynamic and URL imports. It also scans host globals, cycles and file size. Inline-string fixtures try the known bypasses: an import with no space, a backtick specifier and `globalThis.fetch`.
 
-Then move the files, one rename for each commit. The `STATIC` list in `server.js` changes in the same commit. One skeptic moved five files and left `STATIC` alone. All tests passed, and 4 of 6 page requests returned 404. The file `public/app.js` has 867 lines. It stays on a ratchet list and splits in the first Live UI commit.
+Then move the files, one rename for each commit. The `STATIC` list in `server.js` changes in the same commit. One skeptic moved five files and left `STATIC` alone. All tests passed, and 4 of 6 page requests returned 404. The first Live UI commits took `public/app.js` from 867 to 855 lines. It stays on the ratchet list until it has 800 lines or fewer.
 
 | Clean-code rule | Check |
 |---|---|

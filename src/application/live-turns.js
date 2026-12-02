@@ -93,9 +93,11 @@ function onTurnComplete(call) {
   });
 }
 
+// Gemini sends one usage report per turn, and each turn is billed on its own, so the cost of the call is their sum.
 function onUsage(call, event) {
   const { usd } = event;
-  return typeof usd === 'number' && Number.isFinite(usd) && usd >= 0 ? withLive(call, { usd }) : call;
+  if (typeof usd !== 'number' || !Number.isFinite(usd) || usd < 0) return call;
+  return withLive(call, { usd: (call.live.usd ?? 0) + usd });
 }
 
 function onLatency(call, event) {
@@ -113,6 +115,22 @@ function onEnded(call, event) {
     state: { ...call.state, phase: 'ended', ended: true },
     live: { ...flushed.live, endReason: textOf(event.reason, MAX_NOTE_CHARS) || 'ended' },
   };
+}
+
+const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
+
+// The line under the live call while it runs.
+export function liveStatus({ ready, gaps }) {
+  if (!ready) return 'Connecting to Gemini Live…';
+  return gaps.length ? `Gemini Live is listening · last reply ${seconds(gaps.at(-1))} after you stopped` : 'Gemini Live is listening';
+}
+
+// The line after the call. The browser measures each gap from the last loud microphone frame to the first sound of
+// the reply, so it is an upper bound. The cost is Gemini's own usage report at list price, which covers part of the call.
+export function liveStats({ gaps, usd }) {
+  const gapText = gaps.length ? `Reply gaps: ${gaps.map(seconds).join(', ')} (upper bound).` : '';
+  const costText = usd === null ? '' : `Gemini audio: $${usd.toFixed(4)} at list price (partial).`;
+  return [gapText, costText].filter(Boolean).join(' ');
 }
 
 const HANDLERS = Object.freeze({
