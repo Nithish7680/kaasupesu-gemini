@@ -13,3 +13,6 @@ deck/
 .trash/
 # Private notes never go public.
 docs/private/
+# Spike clips are made by make-clips.sh. Spike output holds recorded server messages.
+spikes/*/clips/
+spikes/*/out/

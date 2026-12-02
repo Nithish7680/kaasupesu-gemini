@@ -1,0 +1,12 @@
+{
+  "name": "kaasupesu-spike1",
+  "version": "1.0.0",
+  "description": "Spike 1: one Live session on gemini-3.8-live",
+  "scripts": {},
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@google/genai": "3.6.1",
+    "ws": "8.23.1"
+  }
+}
