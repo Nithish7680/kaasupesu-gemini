@@ -83,6 +83,11 @@ function decide(state, call, today) {
   };
 }
 
+// The relay calls this when a waiting tool call has waited long enough: it is decided on the words heard so far.
+export function resolvePending(state, today) {
+  return state.pending ? decide(state, state.pending, today) : { state, effects: [] };
+}
+
 // A tool call that arrives before the transcript of the buyer waits for it (the relay limits the wait).
 function onToolCall(state, call, today) {
   if (call.name !== RECORD_PROMISE.name) return { state, effects: [toolResponse(call, { result: 'unknown_tool' })] };
