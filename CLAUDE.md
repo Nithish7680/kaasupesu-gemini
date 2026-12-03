@@ -131,6 +131,19 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-03 (deploy prep for Cloud Run, nothing deployed): `PUBLIC_HOST` (the service's own names, no port) is
+  answered besides localhost, and any other host gets 403. The spend caps apply to everyone together, since behind
+  Cloud Run every caller has Google's address: `LIVE_MAX_CALLS` (2 at once), `LIVE_CALLS_PER_DAY` (50; the day turns at
+  midnight IST) and `LIVE_CALL_MAX_S` (300). A valid ticket past a cap gets 429 and the page runs the simulated call.
+  Tests first (4 failed), then `npm test` **227/227**, arch-scan 0 violations, secret scan 0. The image is now Node 24
+  with `npm ci --omit=dev --ignore-scripts` (a live container needs `ws` and the SDK); `npm ci --dry-run` accepts the
+  lockfile. `.gcloudignore` names the upload one file at a time: `gcloud meta list-files-for-upload` lists 23 files
+  (Dockerfile, package files, server.js, public/, src/), with no `.env`, docs, eval or spikes. `scripts/deploy-cloud-run.sh`
+  (syntax checked, not run) enables the APIs, creates `kaasupesu-live` with only the Vertex AI user role, shows the
+  upload and asks first, deploys one instance (caps 2 at once, 30 a day, 3-minute calls, 10-minute request timeout) and
+  sets `PUBLIC_HOST` to both service names. Not checked: `docker compose up` on the new image (Docker Desktop is off),
+  and the deploy itself (it needs the owner's OK).
+
 - 2026-12-03 (the live evaluation, real Gemini, synthetic voices): `node scripts/live-eval.mjs`, 39 calls through
   server.js, results in `eval/live-eval.jsonl`. Per language (Hindi to Ramesh, Tamil to Priya, English to John): the
   six sample replies, a negated date, a hedged date and the promise with background noise, then each trap twice more.

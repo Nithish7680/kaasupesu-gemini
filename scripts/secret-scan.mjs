@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const MIN_VALUE_LENGTH = 12; // shorter values (a port, a flag) are not keys
 // Settings that are public by design: the docs name them, so their values are not compared.
 const PUBLIC_SETTINGS = new Set(['HOST', 'PORT', 'LIVE_CALLS', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION',
-  'SMOKE_PORT', 'LIVE_CHECK_PORT']);
+  'SMOKE_PORT', 'LIVE_CHECK_PORT', 'PUBLIC_HOST', 'LIVE_MAX_CALLS', 'LIVE_CALLS_PER_DAY', 'LIVE_CALL_MAX_S']);
 export const PATTERNS = Object.freeze([
   ['openai-key', /\bsk-(?:proj-)?[A-Za-z0-9_-]{32,}/],
   ['elevenlabs-key', /\bsk_[a-f0-9]{40,}/],

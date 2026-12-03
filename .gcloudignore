@@ -1,0 +1,13 @@
+# What `gcloud run deploy --source .` uploads to Cloud Build: only what the image needs, named one by one. Everything
+# else stays on this machine, above all .env, docs/private/, eval/ and the spikes. Check before a deploy with:
+#   gcloud meta list-files-for-upload
+*
+!Dockerfile
+!.dockerignore
+!package.json
+!package-lock.json
+!server.js
+!public/
+!public/**
+!src/
+!src/**

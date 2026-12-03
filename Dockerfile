@@ -1,11 +1,15 @@
-# KaasuPesu has no npm dependencies, so the image is Node plus the app's own files, with no install step.
-FROM node:22-alpine
+# KaasuPesu: Node plus the app's own files and its two packages, ws and the Gen AI SDK, which only live calls load.
+# The lockfile fixes their versions, and npm runs no install scripts.
+FROM node:24-alpine
 WORKDIR /app
-COPY package.json server.js ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+COPY server.js ./
 COPY public ./public
 COPY src ./src
-# Inside a container the server must listen on every address. It never gets keys: docker-compose.yml passes
-# none and .dockerignore keeps .env out, so the container runs with the browser's speech and the built-in rules.
+# Inside a container the server must listen on every address. docker-compose.yml passes no keys and no LIVE_CALLS, and
+# .dockerignore keeps .env out, so `docker compose up` runs the keyless demo. Cloud Run turns live calls on with its own
+# settings (scripts/deploy-cloud-run.sh) and signs in with its service account: still no key.
 ENV HOST=0.0.0.0 PORT=8787
 EXPOSE 8787
 USER node

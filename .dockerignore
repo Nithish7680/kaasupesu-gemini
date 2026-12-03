@@ -6,3 +6,8 @@
 node_modules
 coverage
 docs/submission.md
+docs/private/
+deck/
+eval/
+spikes/*/clips/
+spikes/*/out/
