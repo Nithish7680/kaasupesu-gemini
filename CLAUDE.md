@@ -141,8 +141,11 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
   (Dockerfile, package files, server.js, public/, src/), with no `.env`, docs, eval or spikes. `scripts/deploy-cloud-run.sh`
   (syntax checked, not run) enables the APIs, creates `kaasupesu-live` with only the Vertex AI user role, shows the
   upload and asks first, deploys one instance (caps 2 at once, 30 a day, 3-minute calls, 10-minute request timeout) and
-  sets `PUBLIC_HOST` to both service names. Not checked: `docker compose up` on the new image (Docker Desktop is off),
-  and the deploy itself (it needs the owner's OK).
+  sets `PUBLIC_HOST` to both service names. Then the judges' path on a clean copy of `34fcbca` (git archive, no `.env`):
+  `docker compose up -d --build` builds on Node 24.23 with the packages installed and no `.env` in the image; 200 at
+  `localhost:8787` and with `Host: 192.168.1.20:8787`; `/api/config` all false; a ticket answers 503 (live off); the
+  log says "live calls: off". The same image with `LIVE_CALLS=1` boots to "live calls: Gemini Live", as Cloud Run will
+  run it. Not checked: the deploy itself (it needs the owner's OK).
 
 - 2026-12-03 (the live evaluation, real Gemini, synthetic voices): `node scripts/live-eval.mjs`, 39 calls through
   server.js, results in `eval/live-eval.jsonl`. Per language (Hindi to Ramesh, Tamil to Priya, English to John): the
