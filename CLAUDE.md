@@ -131,6 +131,19 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-03 (the live evaluation, real Gemini, synthetic voices): `node scripts/live-eval.mjs`, 39 calls through
+  server.js, results in `eval/live-eval.jsonl`. Per language (Hindi to Ramesh, Tamil to Priya, English to John): the
+  six sample replies, a negated date, a hedged date and the promise with background noise, then each trap twice more.
+  Live right **39/39**; promises recorded **6/6** (3 noisy); false promises **0** typed, **0** on Gemini's transcripts,
+  **0** live. Gemini called `record_promise` for **every** hedged date (9 of 9: "shayad 30 tak", "ஒருவேளை…",
+  "Maybe by the 30th") and the gate refused all 9; it never called the tool for a negated date or a non-promise reply.
+  Reply gap from the end of speech: median 1.15 s (0.83 to 1.58). Gemini audio: USD 0.314 at list price, about USD
+  0.008 a call (Hindi 0.006, Tamil 0.008, English 0.010; the openings differ). A smoke of one promise per language
+  passed first (3/3), and browser calls passed for Priya in Tamil (13/13) and John in English (the MSME line played;
+  12/13, the miss is the check: English lines have no separate gloss). Found: in 2 of 3 runs Gemini wrote the Tamil
+  "thirtieth" as a word (முப்பதாம்), which the rules could not read; harmless here (a trap), fixed next. These are
+  macOS voices on clean audio: Done-means row 2 still needs the owner's real voice. Only promises are measured.
+
 - 2026-12-03 (billing, read by the owner in the console): 1 to 3 Dec, cost ₹2.44, savings ₹2.44, total ₹0.00; the
   largest charge is Gemini 3.8 Live on the project KaasuPesu Gemini. That is about USD 0.026, in line with the calls so
   far (Spike 1, the Node check, four browser calls), though billing data can lag, so the last calls may not be in yet.
