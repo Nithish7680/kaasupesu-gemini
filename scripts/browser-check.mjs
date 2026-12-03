@@ -8,6 +8,7 @@
 // installed here. Clips: `sh spikes/spike1/make-clips.sh`, and `node scripts/live-eval.mjs --ids ta-1,en-1` for Tamil
 // and English.
 // Run: PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core node scripts/browser-check.mjs priya
+// BASE_URL=https://… runs a live mode against a deployed service instead of a local server.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -146,8 +147,9 @@ async function runKeyless(page) {
   await checkOutcome(page, '', []);
 }
 
-const port = await freePort();
-const server = await startServer(port);
+const BASE_URL = process.env.BASE_URL ?? '';
+const port = BASE_URL ? 0 : await freePort();
+const server = BASE_URL ? null : await startServer(port);
 const browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
 const errors = [];
 try {
@@ -156,13 +158,13 @@ try {
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('pageerror', (error) => errors.push(String(error)));
   const wire = watchSocket(page);
-  await page.goto(`http://localhost:${port}/`);
+  await page.goto(BASE_URL || `http://localhost:${port}/`);
   await (LIVE ? runLive(page, wire) : runKeyless(page));
 } catch (error) {
   check('the run finished', false, error.message);
 } finally {
   await browser.close();
-  server.kill();
+  server?.kill();
 }
 check('zero console errors', errors.length === 0, errors.join(' | '));
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.ok ? '' : ` -- ${r.detail}`}`);

@@ -131,6 +131,19 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-03 (deployed to Cloud Run, at the owner's "go ahead with the deploy"): live at
+  https://kaasupesu-jqslytrbgq-el.a.run.app (also https://kaasupesu-231316941695.asia-south1.run.app), from `b3321e0`
+  by `scripts/deploy-cloud-run.sh`. The first run stopped at the build: on this new project the default compute account
+  (the build account) had no roles, so it got `roles/run.builder` and `roles/serviceusage.serviceUsageConsumer`, and the
+  second run deployed. The service runs as `kaasupesu-live` (only `roles/aiplatform.user`), one instance, request
+  timeout 600 s, caps 2 at once, 30 a day, 180 s a call, `PUBLIC_HOST` set to both names; public access was allowed (no
+  organization rule blocked it). Checks: both names answer 200 with `/api/config` live true, `/.env` and `/server.js`
+  404, the security headers set. A headless Chromium call through the public URL, demo path, real Gemini: **10/10**
+  (the opening with its gloss, the Hindi promise, `record_promise → recorded (30 November)`, the call hung up by
+  itself, Promise at, Bills Promised, zero console errors), so the service-account sign-in, `wss` under
+  `connect-src 'self'` and the audio worklet over HTTPS work. No errors in the service log. Not checked yet: a person's
+  real call through the URL in Chrome.
+
 - 2026-12-03 (deploy prep for Cloud Run, nothing deployed): `PUBLIC_HOST` (the service's own names, no port) is
   answered besides localhost, and any other host gets 403. The spend caps apply to everyone together, since behind
   Cloud Run every caller has Google's address: `LIVE_MAX_CALLS` (2 at once), `LIVE_CALLS_PER_DAY` (50; the day turns at
