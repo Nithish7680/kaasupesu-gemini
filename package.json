@@ -13,7 +13,8 @@
     "coverage": "node --test --experimental-test-coverage",
     "smoke": "node scripts/smoke.js",
     "check:vault": "node --test scripts/check-vault.mjs",
-    "check:arch": "node scripts/arch-scan.mjs"
+    "check:arch": "node scripts/arch-scan.mjs",
+    "check:secrets": "node scripts/secret-scan.mjs"
   },
   "dependencies": {
     "@google/genai": "3.6.1",

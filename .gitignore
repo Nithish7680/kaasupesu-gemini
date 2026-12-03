@@ -16,3 +16,5 @@ docs/private/
 # Spike clips are made by make-clips.sh. Spike output holds recorded server messages.
 spikes/*/clips/
 spikes/*/out/
+# Evaluation clips are made by scripts/live-eval.mjs from macOS voices. The results file is kept.
+eval/clips/
