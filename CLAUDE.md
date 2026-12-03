@@ -68,8 +68,10 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ### Open (needed from the owner; the full list is "Open decisions" in `docs/STACK.md`)
 1. The coupon (read 2 Dec in `Billing > Credits` on the owner's billing account): ₹9,244.13 (USD 100), one-time,
-   1 Dec 2026 to 1 Jan 2027, at list prices, usage scope "Certain usage; see the terms of the promotion". Still open:
-   does it cover the Agent Platform Live API? Check the cost table on 3 Dec for the Spike 1 calls. The project is
+   1 Dec 2026 to 1 Jan 2027, at list prices, usage scope "Certain usage; see the terms of the promotion". On 3 Dec
+   the billing overview (1 to 3 Dec) showed the Live calls billed and offset in full: Gemini 3.8 Live on the project
+   KaasuPesu Gemini, cost ₹2.44, savings ₹2.44, total ₹0.00. Still open: which credit gave the savings; the coupon's
+   remaining value in `Billing > Credits` shows whether it was the coupon. The project is
    `kaasupesu-gemini` (under the owner's organization, billing linked, Vertex AI enabled). `gcloud` uses the profile
    `kaasupesu`, and the application-default login is the same account. Budgets: alerts on the project (₹9,244), a
    Vertex AI spend cap (₹7,400; alerts fixed at 50/80/100%), and alerts on the whole billing account (₹10,000).
@@ -128,6 +130,11 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 - Notes follow the ASD-STE100 Issue 9 rules, self-checked. Never write "compliant" or "certified".
 
 ## Verification log
+
+- 2026-12-03 (billing, read by the owner in the console): 1 to 3 Dec, cost ₹2.44, savings ₹2.44, total ₹0.00; the
+  largest charge is Gemini 3.8 Live on the project KaasuPesu Gemini. That is about USD 0.026, in line with the calls so
+  far (Spike 1, the Node check, four browser calls), though billing data can lag, so the last calls may not be in yet.
+  Not shown: which credit gave the savings. The billing account's verification is under review with Google.
 
 - 2026-12-02 (live call in the browser, real Gemini): with LIVE_CALLS=1 the buyer's phone calls on Gemini Live.
   New: `src/application/live-turns.js` (socket events to the call's turns; 16 tests, red first, the main one on Spike 1

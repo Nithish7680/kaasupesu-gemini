@@ -419,7 +419,7 @@ Notes with `ste: true` must pass with no error. Notes that quote outside text ha
 
 | # | Question | Who | Needed by |
 |---|---|---|---|
-| 1 | Partly answered on 2 Dec: the coupon is ₹9,244.13 (USD 100), valid from 1 Dec 2026 to 1 Jan 2027, at list prices. Its scope says "certain usage". The project is `kaasupesu-gemini`. Does the credit cover the Agent Platform Live API? The cost table answers it on 3 Dec. | Developer | Thu 3 Dec |
+| 1 | Partly answered: the coupon is ₹9,244.13 (USD 100), valid from 1 Dec 2026 to 1 Jan 2027, at list prices. Its scope says "certain usage". The project is `kaasupesu-gemini`. On 3 Dec the cost summary showed ₹2.44 of Gemini 3.8 Live usage and ₹2.44 of savings, so a credit pays for it. Open: is that credit the coupon? `Billing > Credits` shows it. | Developer | Thu 3 Dec |
 | 2 | Answered on 2 Dec by the organisers' email: a prototype that works on Gemini Enterprise, and a demo video of 1 to 2 minutes. The deadline is 23:59 IST on 6 Dec. | Organisers | Done |
 | 3 | What counts as Gemini Enterprise usage for a voice agent? Does a key from AI Studio count? Is ADK or an app registration required? | Organisers | Fri 4 Dec, 12:00 |
 | 4 | Which Google account signs in to the Gemini Enterprise app, and does it hold the Admin role on the project? | Developer | Wed 2 Dec, tonight |
