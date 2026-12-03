@@ -1,7 +1,7 @@
 // Text understanding for KaasuPesu: amounts, dates, contacts, yes/no answers and the buyer's intent.
 // Works on Roman-script text (typed input and the browser's en-IN speech). The keyed path's model output
 // is re-checked with these same functions, so code always has the last word.
-import { amountWords } from './lines.js';
+import { HINDI_DAYS, TAMIL_DAYS, amountWords } from './lines.js';
 
 export const INTENTS = Object.freeze(['promised', 'vague', 'paid', 'dispute', 'call_later', 'wrong_person', 'unclear']);
 
@@ -324,8 +324,20 @@ const NATIVE_TO_ROMAN = Object.freeze([
 ]);
 const DEVANAGARI_DIGIT = /[०-९]/g;
 
+// A day said as a word ("तीस", "முப்பதாம்") becomes its number, but only before a date word, because "दो" is also
+// "give" ("भेज दो"). A Tamil ordinal becomes "30-ஆம்", the form the rules already read.
+const DATE_WORD_ROMAN = /^(?:tareekh|thethi|january|february|march|april|may|june|july|august|september|october|november|december)$/;
+const NATIVE_DATE_WORDS = NATIVE_TO_ROMAN.filter(([, roman]) => DATE_WORD_ROMAN.test(roman)).map(([native]) => native);
+const DAY_AS_NUMBER = new Map([
+  ...HINDI_DAYS.flatMap((word, day) => (word ? [[word, String(day)]] : [])),
+  ...TAMIL_DAYS.flatMap((word, day) => (word ? [[word, `${day}-ஆம்`]] : [])),
+]);
+const DAY_WORD_BEFORE_DATE = new RegExp(`(?<![\\p{L}\\p{M}])(${[...DAY_AS_NUMBER.keys()].sort((a, b) => b.length - a.length)
+  .join('|')})(?=\\s*(?:${NATIVE_DATE_WORDS.join('|')}))`, 'gu');
+
 export function romanise(text) {
-  const digits = String(text ?? '').replace(DEVANAGARI_DIGIT, (digit) => String(digit.charCodeAt(0) - 0x0966));
+  const digits = String(text ?? '').replace(DEVANAGARI_DIGIT, (digit) => String(digit.charCodeAt(0) - 0x0966))
+    .replace(DAY_WORD_BEFORE_DATE, (word) => DAY_AS_NUMBER.get(word));
   return NATIVE_TO_ROMAN.reduce((out, [native, roman]) => out.split(native).join(` ${roman} `), digits);
 }
 

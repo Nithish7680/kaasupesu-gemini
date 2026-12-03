@@ -2,7 +2,7 @@
 // A promise in any script must count; a negated or hedged one must never count.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyReply, romanise } from '../src/parse.js';
+import { classifyConfirm, classifyReply, romanise } from '../src/parse.js';
 import { TODAY } from '../src/lines.js';
 
 const read = (text) => {
@@ -48,6 +48,24 @@ test('adding a negation word to any promise makes it not count', () => {
 test('"no problem" in Devanagari or Tamil is not a negation', () => {
   assert.equal(read('कोई बात नहीं, 30 तक कर देंगे'), 'promised 2026-11-30');
   assert.equal(read('பரவாயில்லை, 30-க்குள் கொடுத்துடுவேன்'), 'promised 2026-11-30');
+});
+
+// The live evaluation (3 Dec) heard Gemini write the Tamil "thirtieth" as a word, "முப்பதாம் தேதிக்குள்ள", in 2 of 3 runs.
+test('a day said as a word counts when a date word follows it, in Devanagari and Tamil script', () => {
+  assert.equal(read('तीस तारीख तक कर देंगे'), 'promised 2026-11-30');
+  assert.equal(read('तीस नवंबर तक भेज देंगे'), 'promised 2026-11-30');
+  assert.equal(read('पच्चीस तारीख तक दे दूंगा'), 'promised 2026-11-25');
+  assert.equal(read('उनतीस तारीख तक कर देंगे'), 'promised 2026-11-29');
+  assert.equal(read('முப்பதாம் தேதிக்குள்ள குடுக்குறேன்'), 'promised 2026-11-30');
+  assert.equal(read('இருபத்தைந்தாம் தேதிக்குள் கொடுத்துடுவேன்'), 'promised 2026-11-25');
+  assert.notEqual(read('ஒருவேளை முப்பதாம் தேதிக்குள்ள பண்ணுவேன்'), 'promised 2026-11-30', 'the real transcript is still a hedge');
+  assert.notEqual(read('तीस तारीख तक नहीं हो पाएगा'), 'promised 2026-11-30');
+});
+
+test('a number word with no date word after it stays a word: "भेज दो" is still "send it"', () => {
+  assert.doesNotMatch(romanise('हाँ, भेज दो'), /\d/);
+  assert.equal(classifyConfirm('हाँ, भेज दो'), 'yes');
+  assert.doesNotMatch(romanise('दो दिन में'), /\d/);
 });
 
 test('romanise rewrites only the native words the rules know, and leaves English letters as they are', () => {
