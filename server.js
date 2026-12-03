@@ -11,6 +11,7 @@ import { randomBytes } from 'node:crypto';
 import * as ai from './src/ai.js';
 import { CONTACTS, OWNER, TODAY } from './src/lines.js';
 import { billFromRequest, createTicketStore, sameOrigin } from './src/adapters/server/live-tickets.js';
+import { createCallLimits } from './src/adapters/server/live-limits.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(ROOT, '.env'));
@@ -24,6 +25,13 @@ const ELEVENLABS_KEY = process.env.ELEVENLABS_API_KEY ?? '';
 const GCP_PROJECT = process.env.GOOGLE_CLOUD_PROJECT ?? '';
 const GCP_LOCATION = process.env.GOOGLE_CLOUD_LOCATION || 'asia-south1';
 const LIVE_ON = process.env.LIVE_CALLS === '1' && Boolean(GCP_PROJECT);
+// Spend caps, for a public service (Cloud Run): calls at once, new calls a day, and the longest call.
+const wholeNumber = (value, fallback) => (Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback);
+const LIVE_MAX_CALLS = wholeNumber(process.env.LIVE_MAX_CALLS, 2);
+const LIVE_CALLS_PER_DAY = wholeNumber(process.env.LIVE_CALLS_PER_DAY, 50);
+const LIVE_CALL_MAX_MS = wholeNumber(process.env.LIVE_CALL_MAX_S, 300) * 1000;
+// A public service's own names, without a port (Cloud Run gives each service two): PUBLIC_HOST=a.run.app,b.run.app
+const PUBLIC_HOSTS = (process.env.PUBLIC_HOST ?? '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean);
 const TIMEOUT_MS = 20_000;
 const LIMITS = { json: 16 * 1024, audio: 5 * 1024 * 1024, text: 2000, speech: 1000, asked: 300, contacts: 50 };
 // Names Wispr should spell right: every saved contact and business, and the owner's own.
@@ -201,12 +209,16 @@ async function handleClassify(req, res) {
 // --- Server ---------------------------------------------------------------------------------------
 
 const tickets = createTicketStore({ now: Date.now, randomId: () => randomBytes(16).toString('hex') });
+const callLimits = createCallLimits({ maxConcurrent: LIVE_MAX_CALLS, maxPerDay: LIVE_CALLS_PER_DAY, now: Date.now });
 
-// A one-use ticket for a live call. The browser sends bill facts, and only validated facts reach the model.
+// A one-use ticket for a live call. The browser sends bill facts, and only validated facts reach the model. A valid
+// request past a spend cap gets 429 ('busy' or 'daily_limit'), and the page falls back to the simulated call.
 async function handleLiveTicket(req, res) {
   if (!LIVE_ON) throw new HttpError(503, 'live_off');
   const result = billFromRequest(await readJson(req), { contacts: CONTACTS, owner: OWNER, today: TODAY });
   if (result.error) throw new HttpError(400, `bad_${result.error}`);
+  const refused = callLimits.admit();
+  if (refused) throw new HttpError(429, refused);
   sendJson(res, 200, { ticket: tickets.issue(result.ctx) });
 }
 
@@ -224,7 +236,7 @@ const ROUTES = {
 
 // With a key set, only answer requests addressed to this machine, so a DNS-rebinding page cannot spend it.
 // Without keys there is nothing to spend, and a judge may open the Docker port by IP.
-const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, ...PUBLIC_HOSTS]);
 const CHECK_HOST = Boolean(OPENAI_KEY || WISPR_KEY || ELEVENLABS_KEY || LIVE_ON);
 
 export const server = http.createServer(async (req, res) => {
@@ -250,7 +262,7 @@ if (LIVE_ON) {
   ]);
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   const handleCall = createRelay({
-    connect: geminiConnect({ project: GCP_PROJECT, location: GCP_LOCATION }), today: TODAY,
+    connect: geminiConnect({ project: GCP_PROJECT, location: GCP_LOCATION }), today: TODAY, capMs: LIVE_CALL_MAX_MS,
     timers: { set: setTimeout, clear: clearTimeout }, log: (...parts) => console.error('[live]', ...parts),
   });
   server.on('upgrade', (req, socket, head) => {
@@ -258,8 +270,12 @@ if (LIVE_ON) {
     const host = String(req.headers.host ?? '').toLowerCase();
     const allowed = url.pathname === '/live' && ALLOWED_HOSTS.has(host) && sameOrigin(req.headers.origin, host);
     const ctx = allowed ? tickets.redeem(url.searchParams.get('ticket') ?? '') : null;
-    if (!ctx) return void socket.destroy();
-    return sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, ctx));
+    if (!ctx || !callLimits.hasRoom()) return void socket.destroy();
+    return sockets.handleUpgrade(req, socket, head, (ws) => {
+      callLimits.opened();
+      ws.once('close', () => callLimits.closed());
+      handleCall(ws, ctx);
+    });
   });
 }
 

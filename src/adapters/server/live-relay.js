@@ -27,7 +27,7 @@ const parseEvent = (data) => {
 };
 
 // Timers and the end of the call. `end` is safe to call more than once.
-function callControl(socket, timers, onEnd) {
+function callControl(socket, timers, capMs, onEnd) {
   const live = { ended: false, idle: null, tool: null, cap: null };
   const send = (event) => { if (!live.ended) socket.send(JSON.stringify(event)); };
   const end = (reason, closeSocket = true) => {
@@ -42,17 +42,18 @@ function callControl(socket, timers, onEnd) {
     if (live.idle) timers.clear(live.idle);
     live.idle = timers.set(() => end('idle'), IDLE_HANGUP_MS);
   };
-  live.cap = timers.set(() => end('cap'), CALL_CAP_MS);
+  live.cap = timers.set(() => end('cap'), capMs);
   resetIdle();
   return { live, send, end, resetIdle };
 }
 
-export function createRelay({ connect, today, timers, log = () => {} }) {
+// capMs: the longest call; a public service may set it shorter than the 5 minutes.
+export function createRelay({ connect, today, timers, log = () => {}, capMs = CALL_CAP_MS }) {
   return function handleCall(socket, ctx) {
     const setup = sessionSetup(ctx);
     let state = initialLiveState({ billId: ctx.bill.id });
     let session = null;
-    const control = callControl(socket, timers, () => session?.close());
+    const control = callControl(socket, timers, capMs, () => session?.close());
     const { live, send, end, resetIdle } = control;
 
     const apply = (effects) => effects.forEach((effect) => {

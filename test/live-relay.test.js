@@ -44,7 +44,7 @@ function fakeSession() {
   return session;
 }
 
-async function openCall({ connectFails = false } = {}) {
+async function openCall({ connectFails = false, capMs } = {}) {
   const socket = fakeSocket();
   const session = fakeSession();
   const timers = fakeTimers();
@@ -53,7 +53,7 @@ async function openCall({ connectFails = false } = {}) {
     session.callbacks = callbacks;
     return session;
   };
-  createRelay({ connect, today: TODAY, timers })(socket, billFromRequest(REQUEST, DEPS).ctx);
+  createRelay({ connect, today: TODAY, timers, ...(capMs ? { capMs } : {}) })(socket, billFromRequest(REQUEST, DEPS).ctx);
   await tick();
   return { socket, session, timers };
 }
@@ -89,6 +89,13 @@ test('the call ends at the 5-minute cap, and after 20 seconds without speech', a
   const quiet = await openCall();
   quiet.timers.fire(IDLE_HANGUP_MS);
   assert.equal(quiet.socket.closedWith, 'idle');
+});
+
+test('a public service can end calls sooner than the 5-minute cap', async () => {
+  const short = await openCall({ capMs: 120_000 });
+  assert.deepEqual(short.timers.ids(CALL_CAP_MS), [], 'no 5-minute timer');
+  short.timers.fire(120_000);
+  assert.equal(short.socket.closedWith, 'cap');
 });
 
 test('Gemini speaking counts as activity, so a long opening does not hang up the call', async () => {

@@ -100,3 +100,26 @@ test('with LIVE_CALLS=1, a ticket needs valid bill facts, and the socket needs t
     assert.equal(await socketOpens(8797, { origin: 'https://evil.example', ticket }), false, 'wrong origin');
     assert.equal(await socketOpens(8797, { origin, ticket: 'f'.repeat(32) }), false, 'unknown ticket');
   });
+
+// Cloud Run answers on its own names (two of them), with no port; PUBLIC_HOST lists them.
+test('on a public service, its own names are answered and any other host is refused',
+  { skip: !HAS_WS && 'ws is not installed: run npm ci' }, async (t) => {
+    const child = await start(8789, { LIVE_CALLS: '1', GOOGLE_CLOUD_PROJECT: 'test-project',
+      PUBLIC_HOST: 'kaasupesu-123.asia-south1.run.app, KaasuPesu-ab12-el.a.run.app' });
+    t.after(() => child.kill());
+    assert.equal(await statusFor(8789, 'kaasupesu-123.asia-south1.run.app'), 200);
+    assert.equal(await statusFor(8789, 'kaasupesu-ab12-el.a.run.app'), 200);
+    assert.equal(await statusFor(8789, 'localhost:8789'), 200);
+    assert.equal(await statusFor(8789, 'evil.run.app'), 403);
+  });
+
+test('past the daily cap, a new call ticket is refused with 429 before Gemini is asked',
+  { skip: !HAS_WS && 'ws is not installed: run npm ci' }, async (t) => {
+    const child = await start(8788, { LIVE_CALLS: '1', GOOGLE_CLOUD_PROJECT: 'test-project', LIVE_CALLS_PER_DAY: '1' });
+    t.after(() => child.kill());
+    assert.equal((await postTicket(8788, { ...RAMESH, contactId: 'nobody' })).status, 400, 'a bad request uses no call');
+    assert.equal((await postTicket(8788, RAMESH)).status, 200);
+    const second = await postTicket(8788, RAMESH);
+    assert.equal(second.status, 429);
+    assert.deepEqual(await second.json(), { error: 'daily_limit' });
+  });
