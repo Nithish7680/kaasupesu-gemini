@@ -152,6 +152,12 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-06 (the call's background is a street market, the owner's file): "Indian street market - crowd voices &
+  traffic" (Charlie Atanasyan, from the owner's Downloads) became `public/sounds/street-market-ambience.mp3` (mono, 48 kbps,
+  -30 LUFS, 1.5 s fades, 590 KB), served by `server.js` and looped by the live client from a random point, in place of
+  the brown noise. Tests first and red (2), then `npm test` 275/275, arch 0, secrets 0. One real Gemini call: the sound
+  loaded (200, audio/mpeg) and the WhatsApp path passed 8/8. The licence of the recording is the owner's to confirm.
+
 - 2026-12-06 (a more human Gemini Live voice and a live-call ambience; the owner chose sample 10 by ear): ten real
   openings recorded in Tamil and Hindi (`docs/private/voice-samples/`, not in git). Google's docs (read today) list
   `gemini-3.8-live` as the current recommended GA Live model with native audio; `gemini-live-2.5-flash-native-audio` retires

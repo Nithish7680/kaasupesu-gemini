@@ -45,6 +45,9 @@ test('with no keys, the page opens at any address, as a judge may open the Docke
   assert.equal(stt.status, 503); // no ElevenLabs key: the browser's own recognition hears the owner
   const gemini = await fetch('http://127.0.0.1:8791/api/gemini-tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"hello"}' });
   assert.equal(gemini.status, 503); // no Gemini TTS switch: the browser's voice speaks to the owner
+  const sound = await fetch('http://127.0.0.1:8791/sounds/street-market-ambience.mp3');
+  assert.equal(sound.status, 200); // the live call's street-market ambience
+  assert.equal(sound.headers.get('content-type'), 'audio/mpeg');
 });
 
 test('with an OpenAI key set, only 127.0.0.1 and localhost are answered, and the voice stays off', async (t) => {

@@ -199,3 +199,8 @@ holds only the Vertex AI user role. It spends the project's credit, so it asks f
 
 [docs/PRD.md](docs/PRD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ENGINEERING.md](docs/ENGINEERING.md)
 describe the first prototype, not the Gemini Live build.
+
+## Credits
+
+The live call's background sound: "Indian street market - crowd voices & traffic" by Charlie Atanasyan, cut to a 98-second
+loop and levelled to sit under the voice (`public/sounds/street-market-ambience.mp3`).

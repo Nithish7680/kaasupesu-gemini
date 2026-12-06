@@ -13,38 +13,28 @@ const SPEECH_RMS = 500; // a PCM16 level; the relay's idle check uses the same o
 const HANGUP_GRACE_MS = 300; // after the last sound, before the end goes up
 const END_TIMEOUT_MS = 2000; // if the server does not confirm the end, the page ends the call
 const MIC = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-// A quiet phone line under KaasuPesu's voice, so the call feels live (the owner's ask, 6 Dec). It plays on the speaker
-// side only: the microphone's echo cancellation keeps it out of what Gemini hears. Turn it down here if it is too much.
-export const AMBIENCE_GAIN = 0.05;
-const AMBIENCE_SECONDS = 4; // looped
-const AMBIENCE_LOW_CUT_HZ = 120; // drops the deep rumble that sounds like wind
+// An Indian street market under KaasuPesu's voice: a little traffic and people talking, so the call feels live (the
+// owner's choice, 6 Dec; "Indian street market - crowd voices & traffic" by Charlie Atanasyan, levelled to -30 LUFS, about
+// 14 dB under the voice, with fades so the loop does not click). It plays on the speaker side only: the microphone's echo
+// cancellation keeps it out of what Gemini hears. Turn AMBIENCE_GAIN down here if it is too much.
+export const AMBIENCE_URL = '/sounds/street-market-ambience.mp3';
+export const AMBIENCE_GAIN = 0.9;
 
-// Brown noise: a slow random walk, so its energy sits low, like a busy room heard down a phone line. Pure, for a test.
-export function brownNoise(length, random = Math.random) {
-  const noise = new Float32Array(length);
-  let level = 0;
-  for (let i = 0; i < length; i += 1) {
-    level = (level + 0.02 * (random() * 2 - 1)) / 1.02;
-    noise[i] = Math.max(-1, Math.min(1, level * 3.5));
-  }
-  return noise;
-}
-
-// Starts when Gemini answers and stops with the call, because the voice context closes then. It never breaks the call.
-function startAmbience(context) {
+// Starts when Gemini answers, at a random point of the loop, and stops with the call, because the voice context closes
+// then. A failure only leaves the call without the street sound.
+async function startAmbience(context) {
   try {
-    const buffer = context.createBuffer(1, Math.round(context.sampleRate * AMBIENCE_SECONDS), context.sampleRate);
-    buffer.copyToChannel(brownNoise(buffer.length), 0);
+    const response = await fetch(AMBIENCE_URL);
+    if (!response.ok) throw new Error(`${AMBIENCE_URL} answered ${response.status}`);
+    const buffer = await context.decodeAudioData(await response.arrayBuffer());
+    if (context.state === 'closed') return;
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
-    const lowCut = context.createBiquadFilter();
-    lowCut.type = 'highpass';
-    lowCut.frequency.value = AMBIENCE_LOW_CUT_HZ;
     const gain = context.createGain();
     gain.gain.value = AMBIENCE_GAIN;
-    source.connect(lowCut).connect(gain).connect(context.destination);
-    source.start();
+    source.connect(gain).connect(context.destination);
+    source.start(0, Math.random() * buffer.duration);
   } catch (error) {
     console.warn('The call ambience did not start:', error.message);
   }
