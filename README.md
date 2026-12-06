@@ -26,6 +26,9 @@ phone line yet**: the buyer speaks into the browser's microphone, and nothing is
   interrupted: when the buyer cuts in, Gemini sends `interrupted` and the browser drops the voice still queued.
 - **The owner's replies: Gemini TTS** (`gemini-3.8-flash-lite-tts`, voice Kore, with a tone for each line), as well as
   the text. It is on only with `GEMINI_TTS=1`, and any failure falls to the next voice.
+- **The owner's voice notes: Gemini listening** (`gemini-3.8-flash`, thinking off). The page records while the owner
+  holds the button, and Gemini writes the Tanglish in Roman letters for the rules to read. The page sends a recording
+  only if it was loud enough, because Gemini made a sentence out of a silent clip. On only with `GEMINI_STT=1`.
 - **No Google credential reaches the browser.** A small Node relay ([server.js](server.js)) sits between the page and
   Gemini. It signs in to Google with the Google login (a service account on Cloud Run), keeps the tools, the bill
   ledger and the spend caps, and gives the page only its own one-use ticket, valid for 60 seconds. The Google
@@ -140,6 +143,8 @@ All are optional: the app starts and works with none, and `docker compose up` pa
 | `LIVE_CALL_MAX_S` | The longest live call, in seconds | `300` |
 | `GEMINI_TTS` | `1` speaks the owner's replies with Gemini TTS, in the `global` location; needs `GOOGLE_CLOUD_PROJECT` | Empty: off |
 | `GEMINI_TTS_PER_DAY` | Lines of Gemini TTS a day for everyone together; `0` stops them | `500` |
+| `GEMINI_STT` | `1` turns the owner's hold-to-talk recordings into text with `gemini-3.8-flash`, in the `global` location; needs `GOOGLE_CLOUD_PROJECT` | Empty: the browser's recognition |
+| `GEMINI_STT_PER_DAY` | Recordings Gemini transcribes a day for everyone together; `0` stops them | `500` |
 | `PUBLIC_HOST` | On a public service only: its own host names, comma-separated, no `https://` | Empty |
 | `OPENAI_API_KEY` | Turns on GPT reading | Empty: the built-in rules |
 | `ELEVENLABS_API_KEY` | Turns on the ElevenLabs voice, and with `OPENAI_API_KEY` ElevenLabs listening | Empty: the browser's voice and recognition |

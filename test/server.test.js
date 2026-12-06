@@ -50,7 +50,7 @@ test('with no keys, the page opens at any address, as a judge may open the Docke
 test('with an OpenAI key set, only 127.0.0.1 and localhost are answered, and the voice stays off', async (t) => {
   const child = await start(8792, { OPENAI_API_KEY: 'test-placeholder' });
   t.after(() => child.kill());
-  assert.deepEqual(await configFor(8792), { stt: false, tts: false, llm: true, live: false, geminiTts: false });
+  assert.deepEqual(await configFor(8792), { stt: false, tts: false, llm: true, live: false, geminiTts: false, geminiStt: false });
   assert.equal(await statusFor(8792, '192.168.1.20:8792'), 403);
   assert.equal(await statusFor(8792, 'localhost:8792'), 200);
   assert.equal(await statusFor(8792, '127.0.0.1:8792'), 200);
@@ -59,7 +59,7 @@ test('with an OpenAI key set, only 127.0.0.1 and localhost are answered, and the
 test('an ElevenLabs key alone turns on only the voice, and the address rule with it', async (t) => {
   const child = await start(8794, { ELEVENLABS_API_KEY: 'test-placeholder' });
   t.after(() => child.kill());
-  assert.deepEqual(await configFor(8794), { stt: false, tts: true, llm: false, live: false, geminiTts: false });
+  assert.deepEqual(await configFor(8794), { stt: false, tts: true, llm: false, live: false, geminiTts: false, geminiStt: false });
   assert.equal(await statusFor(8794, '192.168.1.20:8794'), 403);
   const odd = await fetch('http://127.0.0.1:8794/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"hello","language":"en-IN","tone":"shouting"}' });
   assert.equal(odd.status, 400); // a tone the lines never use is refused before ElevenLabs is asked
@@ -68,7 +68,7 @@ test('an ElevenLabs key alone turns on only the voice, and the address rule with
 test('ElevenLabs listening is offered only with both keys, because the rules cannot read Tamil or Devanagari script', async (t) => {
   const child = await start(8795, { OPENAI_API_KEY: 'test-placeholder', ELEVENLABS_API_KEY: 'test-placeholder' });
   t.after(() => child.kill());
-  assert.deepEqual(await configFor(8795), { stt: true, tts: true, llm: true, live: false, geminiTts: false });
+  assert.deepEqual(await configFor(8795), { stt: true, tts: true, llm: true, live: false, geminiTts: false, geminiStt: false });
   const post = (type, body) => fetch('http://127.0.0.1:8795/api/stt', { method: 'POST', headers: { 'Content-Type': type }, body });
   assert.equal((await post('application/json', '{}')).status, 415); // audio only
   assert.equal((await post('audio/webm', '')).status, 400); // an empty recording is refused before ElevenLabs is asked
@@ -89,6 +89,25 @@ test('Gemini TTS needs its own switch and a Google Cloud project, and a bad requ
   assert.equal((await speak({ text: 'vanakkam', tone: 'shouting' })).status, 400); // a tone the lines never use
   assert.equal((await speak({ text: '   ' })).status, 400);
   const spent = await speak({ text: 'vanakkam', tone: 'warmly' });
+  assert.equal(spent.status, 429); // the daily cap is spent: refused before Google is asked
+  assert.deepEqual(await spent.json(), { error: 'daily_limit' });
+});
+
+test('Gemini listening needs its own switch and a project, and bad audio or a spent cap never reaches Google', async (t) => {
+  const noProject = await start(8803, { GEMINI_STT: '1' });
+  t.after(() => noProject.kill());
+  assert.equal((await configFor(8803)).geminiStt, false);
+
+  const child = await start(8804, { GEMINI_STT: '1', GOOGLE_CLOUD_PROJECT: 'test-project', GEMINI_STT_PER_DAY: '0' });
+  t.after(() => child.kill());
+  const config = await configFor(8804);
+  assert.equal(config.geminiStt, true);
+  assert.equal(config.stt, true); // the page records and sends the recording, instead of the browser's recognition
+  assert.equal(await statusFor(8804, '192.168.1.20:8804'), 403); // it can spend, so only this machine is answered
+  const post = (type, body) => fetch('http://127.0.0.1:8804/api/stt', { method: 'POST', headers: { 'Content-Type': type }, body });
+  assert.equal((await post('application/json', '{}')).status, 415);
+  assert.equal((await post('audio/webm', '')).status, 400);
+  const spent = await post('audio/webm', 'a recording');
   assert.equal(spent.status, 429); // the daily cap is spent: refused before Google is asked
   assert.deepEqual(await spent.json(), { error: 'daily_limit' });
 });

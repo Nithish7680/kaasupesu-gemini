@@ -19,7 +19,8 @@ PROJECT="${GOOGLE_CLOUD_PROJECT:-$(sed -n 's/^GOOGLE_CLOUD_PROJECT=//p' .env 2>/
 REGION="${GOOGLE_CLOUD_LOCATION:-asia-south1}"
 SERVICE=kaasupesu
 ACCOUNT="kaasupesu-live@${PROJECT}.iam.gserviceaccount.com"
-CAPS="LIVE_MAX_CALLS=2,LIVE_CALLS_PER_DAY=30,LIVE_CALL_MAX_S=180"
+# Gemini TTS speaks the owner's replies and Gemini listening hears the owner's voice notes, each with its own daily cap.
+CAPS="LIVE_MAX_CALLS=2,LIVE_CALLS_PER_DAY=30,LIVE_CALL_MAX_S=180,GEMINI_TTS=1,GEMINI_TTS_PER_DAY=300,GEMINI_STT=1,GEMINI_STT_PER_DAY=300"
 [ -n "$PROJECT" ] || { echo "Set GOOGLE_CLOUD_PROJECT (or put it in .env)."; exit 1; }
 
 echo "Project: $PROJECT, region: $REGION, account: $(gcloud config get-value account 2>/dev/null)"

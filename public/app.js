@@ -47,7 +47,7 @@ const $tabs = document.querySelectorAll('[data-tab]');
 
 let app = {
   tab: 'owner',
-  config: { stt: false, tts: false, llm: false, live: false, geminiTts: false },
+  config: { stt: false, tts: false, llm: false, live: false, geminiTts: false, geminiStt: false },
   sound: true,
   busy: false,
   listening: null,
@@ -245,13 +245,27 @@ async function playTurns(turns, from) {
 }
 
 // --- Listening ------------------------------------------------------------------------------------
-// With ElevenLabs listening on (both keys): record and send the recording to /api/stt. Without: the browser's en-IN recognition.
+// With Gemini or ElevenLabs listening on: record and send the recording to /api/stt. Without: the browser's en-IN recognition.
 
-const mic = { target: null, stopping: false, startedAt: 0, ready: Promise.resolve(), stream: null, recorder: null, chunks: [], recognition: null, transcript: '' };
+const mic = { target: null, stopping: false, startedAt: 0, ready: Promise.resolve(), stream: null, recorder: null, chunks: [], recognition: null, transcript: '', peak: 0, meter: null, error: '' };
+const SPEECH_LEVEL = 0.01; // the loudest moment (RMS) a recording needs before it is sent: about -40 dBFS
 
 function resetMic() {
-  Object.assign(mic, { target: null, stopping: false, stream: null, recorder: null, chunks: [], recognition: null, transcript: '' });
+  Object.assign(mic, { target: null, stopping: false, stream: null, recorder: null, chunks: [], recognition: null, transcript: '', peak: 0, meter: null, error: '' });
   update({ listening: null });
+}
+
+// The loudest moment of the recording, so a silent one is never sent: Gemini made a sentence out of silence (6 Dec).
+function meterLevel(stream) {
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  context.createMediaStreamSource(stream).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  const timer = setInterval(() => {
+    analyser.getFloatTimeDomainData(samples);
+    mic.peak = Math.max(mic.peak, Math.sqrt(samples.reduce((sum, s) => sum + s * s, 0) / samples.length));
+  }, 50);
+  return () => { clearInterval(timer); context.close(); };
 }
 
 function startListening(target) {
@@ -284,6 +298,7 @@ async function openRecorder() {
     recorder.start();
     mic.stream = stream;
     mic.recorder = recorder;
+    mic.meter = meterLevel(stream);
   } catch (err) {
     stopTracks(stream);
     console.warn('Microphone unavailable:', err.message);
@@ -295,6 +310,7 @@ function stopRecorder() {
   return new Promise((resolve) => {
     const { recorder } = mic;
     recorder.onstop = () => {
+      mic.meter?.();
       stopTracks(mic.stream);
       resolve(new Blob(mic.chunks, { type: recorder.mimeType || 'audio/webm' }));
     };
@@ -315,7 +331,7 @@ async function openRecognition() {
   recognition.onresult = (event) => {
     mic.transcript = Array.from(event.results).map((result) => result[0].transcript).join(' ');
   };
-  recognition.onerror = (event) => console.warn('Speech recognition error:', event.error);
+  recognition.onerror = (event) => { console.warn('Speech recognition error:', event.error); mic.error = event.error; };
   recognition.start();
   mic.recognition = recognition;
 }
@@ -339,9 +355,14 @@ async function stopListening() {
   await Promise.race([mic.ready, new Promise((resolve) => setTimeout(resolve, MIC_GRANT_WAIT_MS))]);
   const heldMs = performance.now() - mic.startedAt;
   let text = '';
+  // Every empty result says why on screen: too short, nothing loud enough, or the recognition's own error.
+  const tooShort = heldMs < MIN_RECORDING_MS ? 'Keep holding the button while you speak, then let go.' : '';
   if (mic.recorder) {
     const blob = await stopRecorder();
-    if (heldMs >= MIN_RECORDING_MS && blob.size > 0) {
+    const why = tooShort || (mic.peak < SPEECH_LEVEL || !blob.size ? 'No sound reached the microphone. Check it, or type.' : '');
+    if (why) notice(why);
+    else {
+      notice(app.config.geminiStt ? 'Gemini is listening to that…' : 'Transcribing…');
       try {
         text = (await postAudio('/api/stt', blob)).transcript ?? '';
       } catch (err) {
@@ -351,7 +372,8 @@ async function stopListening() {
     }
   } else if (mic.recognition) {
     await stopRecognition();
-    text = heldMs >= MIN_RECORDING_MS ? mic.transcript : '';
+    text = tooShort ? '' : mic.transcript;
+    if (!text) notice(tooShort || (mic.error && mic.error !== 'no-speech' ? `Speech recognition failed (${mic.error}). Use Chrome, or type.` : 'Nothing heard. Try again, or type.'));
   }
   resetMic();
   if (target === 'owner') await ownerSays(text, 'speech');
@@ -531,9 +553,9 @@ function playMoment(billId, callIndex) {
 function render() {
   const focusedForm = document.activeElement?.closest?.('form')?.dataset.form;
   $tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.tab === app.tab)));
-  const { stt, tts, llm, live, geminiTts } = app.config;
+  const { stt, tts, llm, live, geminiTts, geminiStt } = app.config;
   const keyNote = llm ? '' : ' · OpenAI key not set'; // so a judge running without keys sees why it's the rules
-  $mode.textContent = `${stt ? 'ElevenLabs' : 'browser'} listening · ${tts ? 'ElevenLabs' : 'browser'} voice · ${llm ? 'GPT' : 'rules'} reading${live ? ' · Gemini Live calls' : ''}${geminiTts ? ' · Gemini owner voice' : ''}${keyNote}`;
+  $mode.textContent = `${geminiStt ? 'Gemini' : stt ? 'ElevenLabs' : 'browser'} listening · ${tts ? 'ElevenLabs' : 'browser'} voice · ${llm ? 'GPT' : 'rules'} reading${live ? ' · Gemini Live calls' : ''}${geminiTts ? ' · Gemini owner voice' : ''}${keyNote}`;
   $sound.textContent = app.sound ? 'Sound on' : 'Sound off';
   $sound.setAttribute('aria-pressed', String(app.sound));
   $ownerLabel.textContent = `Owner · ${OWNER.business}, ${OWNER.city}`;

@@ -13,6 +13,10 @@ export const STT_MODEL = 'scribe_v3'; // ElevenLabs' most accurate model for rec
 export const GEMINI_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
 export const GEMINI_TTS_VOICE = 'Kore';
 export const GEMINI_TTS_LOCATION = 'global';
+// Gemini listening: the owner's recording to text. 3.8 Flash with thinking off answered in 1.6 to 3.5 s a line (6 Dec).
+export const GEMINI_STT_MODEL = 'gemini-3.8-flash';
+export const GEMINI_STT_LOCATION = 'global';
+const MAX_TRANSCRIPT = 600;
 // The line's tone, in the words Gemini takes as a style (the ElevenLabs tags carry the same four tones).
 const GEMINI_STYLES = Object.freeze({
   warmly: 'warm and friendly', gently: 'soft and gentle', calmly: 'calm and steady', cheerfully: 'cheerful and friendly',
@@ -152,6 +156,33 @@ export function buildSttForm(audioBytes, mimeType) {
 export function readSttResult(json) {
   if (typeof json?.text !== 'string') return null;
   return { transcript: json.text.trim(), language: typeof json.language_code === 'string' ? json.language_code : null };
+}
+
+// Gemini speech-to-text: the browser's recording as it is (WebM from Chrome), and one transcript in Roman letters, the
+// script the rules read. No names go in the prompt: with names, Gemini made a sentence out of a silent clip.
+const GEMINI_STT_PROMPT = 'Transcribe the speech in this recording exactly as it was said. The speaker mixes Tamil, Hindi '
+  + 'and English. Write every word in Roman letters, as Indians type in chat, and write amounts and dates in digits. '
+  + 'If no person speaks, return an empty transcript. Never add words that were not said.';
+
+export function buildGeminiSttRequest(audioBytes, mimeType) {
+  return {
+    model: GEMINI_STT_MODEL,
+    contents: [{ role: 'user', parts: [{ inlineData: { mimeType, data: Buffer.from(audioBytes).toString('base64') } }, { text: GEMINI_STT_PROMPT }] }],
+    config: {
+      responseMimeType: 'application/json',
+      responseSchema: { type: 'OBJECT', properties: { transcript: { type: 'STRING' } }, required: ['transcript'] },
+      thinkingConfig: { thinkingBudget: 0 },
+    },
+  };
+}
+
+// Only JSON with a string transcript is used; anything else is a failed transcription.
+export function readGeminiSttResult(response) {
+  const text = (response?.candidates?.[0]?.content?.parts ?? []).map((part) => part?.text ?? '').join('');
+  let json = null;
+  try { json = JSON.parse(text); } catch { return null; }
+  if (typeof json?.transcript !== 'string') return null;
+  return { transcript: json.transcript.trim().slice(0, MAX_TRANSCRIPT) };
 }
 
 // Gemini text-to-speech: the line, with its tone as a style for the voice. Gemini detects the language from the

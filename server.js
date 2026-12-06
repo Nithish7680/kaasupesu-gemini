@@ -28,6 +28,8 @@ const GCP_LOCATION = process.env.GOOGLE_CLOUD_LOCATION || 'asia-south1';
 const LIVE_ON = process.env.LIVE_CALLS === '1' && Boolean(GCP_PROJECT);
 // Gemini TTS speaks the owner's replies. It spends credit, so it has its own switch, and it needs the same project.
 const GEMINI_TTS_ON = process.env.GEMINI_TTS === '1' && Boolean(GCP_PROJECT);
+// Gemini listening turns the owner's recordings into text, in place of the browser's recognition: its own switch too.
+const GEMINI_STT_ON = process.env.GEMINI_STT === '1' && Boolean(GCP_PROJECT);
 // Spend caps, for a public service (Cloud Run): calls at once, new calls a day, and the longest call.
 const wholeNumber = (value, fallback) => (Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback);
 const LIVE_MAX_CALLS = wholeNumber(process.env.LIVE_MAX_CALLS, 2);
@@ -35,6 +37,7 @@ const LIVE_CALLS_PER_DAY = wholeNumber(process.env.LIVE_CALLS_PER_DAY, 50);
 const LIVE_CALL_MAX_MS = wholeNumber(process.env.LIVE_CALL_MAX_S, 300) * 1000;
 // Lines of Gemini TTS a day, for everyone together. 0 stops them: a kill switch for spend.
 const GEMINI_TTS_PER_DAY = process.env.GEMINI_TTS_PER_DAY === '0' ? 0 : wholeNumber(process.env.GEMINI_TTS_PER_DAY, 500);
+const GEMINI_STT_PER_DAY = process.env.GEMINI_STT_PER_DAY === '0' ? 0 : wholeNumber(process.env.GEMINI_STT_PER_DAY, 500);
 // A public service's own names, without a port (Cloud Run gives each service two): PUBLIC_HOST=a.run.app,b.run.app
 const PUBLIC_HOSTS = (process.env.PUBLIC_HOST ?? '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean);
 const TIMEOUT_MS = 20_000;
@@ -155,15 +158,41 @@ const jsonOf = (response) => response.json().catch(() => null);
 
 // The browser sends the recording as it made it (audio/webm, audio/mp4 ...); ElevenLabs Scribe reads it as it is.
 async function handleStt(req, res) {
-  if (!ELEVENLABS_KEY) throw new HttpError(503, 'stt_not_configured');
+  const scribe = Boolean(ELEVENLABS_KEY && OPENAI_KEY);
+  if (!scribe && !listenWithGemini) throw new HttpError(503, 'stt_not_configured');
   const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
   if (!type.startsWith('audio/')) throw new HttpError(415, 'audio_required');
   const audio = await readBody(req, LIMITS.audio);
   if (!audio.length) throw new HttpError(400, 'empty_audio');
+  if (!scribe) return sendJson(res, 200, await geminiTranscript(audio, type));
   const form = ai.buildSttForm(audio, type);
   const result = ai.readSttResult(await jsonOf(await callProvider('elevenlabs', ai.ELEVENLABS_STT_URL, { 'xi-api-key': ELEVENLABS_KEY }, form)));
   if (!result) throw new HttpError(502, 'stt_unusable');
   sendJson(res, 200, result);
+}
+
+// A recording counts against Gemini listening's daily cap before Google is asked. The log line has sizes and times only,
+// never the words.
+const listenLimits = createCallLimits({ maxConcurrent: Infinity, maxPerDay: GEMINI_STT_PER_DAY, now: Date.now });
+const listenWithGemini = GEMINI_STT_ON
+  ? geminiSpeak({ project: GCP_PROJECT, location: ai.GEMINI_STT_LOCATION, timeoutMs: TIMEOUT_MS }) // any generateContent call
+  : null;
+
+async function geminiTranscript(audio, type) {
+  const refused = listenLimits.admit();
+  if (refused) throw new HttpError(429, refused);
+  const started = Date.now();
+  let response;
+  try {
+    response = await listenWithGemini(ai.buildGeminiSttRequest(audio, type));
+  } catch (err) {
+    console.error(`[gemini-stt] ${err.message}`);
+    throw new HttpError(502, 'gemini_stt_unavailable');
+  }
+  const result = ai.readGeminiSttResult(response);
+  console.log(`[gemini-stt] ${audio.length} bytes, ${Date.now() - started} ms, ${result ? `${result.transcript.length} chars` : 'unusable'}`);
+  if (!result) throw new HttpError(502, 'stt_unusable');
+  return result;
 }
 
 // A spoken line counts against the daily cap like a call does; nothing limits how many run at once.
@@ -252,8 +281,8 @@ async function handleLiveTicket(req, res) {
 // ElevenLabs listening is offered only with GPT reading on: Scribe may write Tamil or Devanagari, which the rules can't read.
 const ROUTES = {
   'GET /api/config': (req, res) => sendJson(res, 200, {
-    stt: Boolean(ELEVENLABS_KEY && OPENAI_KEY), tts: Boolean(ELEVENLABS_KEY), llm: Boolean(OPENAI_KEY), live: LIVE_ON,
-    geminiTts: GEMINI_TTS_ON,
+    stt: Boolean(ELEVENLABS_KEY && OPENAI_KEY) || GEMINI_STT_ON, tts: Boolean(ELEVENLABS_KEY), llm: Boolean(OPENAI_KEY),
+    live: LIVE_ON, geminiTts: GEMINI_TTS_ON, geminiStt: GEMINI_STT_ON && !(ELEVENLABS_KEY && OPENAI_KEY),
   }),
   'POST /api/live/ticket': handleLiveTicket,
   'POST /api/stt': handleStt,
@@ -266,7 +295,7 @@ const ROUTES = {
 // With a key set, only answer requests addressed to this machine, so a DNS-rebinding page cannot spend it.
 // Without keys there is nothing to spend, and a judge may open the Docker port by IP.
 const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, ...PUBLIC_HOSTS]);
-const CHECK_HOST = Boolean(OPENAI_KEY || ELEVENLABS_KEY || LIVE_ON || GEMINI_TTS_ON);
+const CHECK_HOST = Boolean(OPENAI_KEY || ELEVENLABS_KEY || LIVE_ON || GEMINI_TTS_ON || GEMINI_STT_ON);
 
 export const server = http.createServer(async (req, res) => {
   try {
@@ -315,7 +344,8 @@ server.listen(PORT, HOST, () => {
   console.log(`KaasuPesu prototype: http://${SHOWN_HOST}:${PORT}`);
   const voice = ELEVENLABS_KEY ? `ElevenLabs (${ai.TTS_MODEL})` : 'browser';
   const reading = OPENAI_KEY ? `OpenAI (${ai.MODEL})` : 'built-in rules';
-  const listening = ELEVENLABS_KEY && OPENAI_KEY ? `ElevenLabs (${ai.STT_MODEL})` : 'browser';
+  const listening = ELEVENLABS_KEY && OPENAI_KEY ? `ElevenLabs (${ai.STT_MODEL})`
+    : GEMINI_STT_ON ? `Gemini (${ai.GEMINI_STT_MODEL}, ${ai.GEMINI_STT_LOCATION}), at most ${GEMINI_STT_PER_DAY} a day` : 'browser';
   console.log(`  listening: ${listening} · voice: ${voice} · reading: ${reading}`);
   if (GEMINI_TTS_ON) console.log(`  owner voice: Gemini TTS (${ai.GEMINI_TTS_MODEL}, ${ai.GEMINI_TTS_LOCATION}), at most ${GEMINI_TTS_PER_DAY} lines a day`);
   if (!OPENAI_KEY) console.log('  OpenAI key not set: GPT reading is off (see the README, "Environment variables").');

@@ -8,7 +8,33 @@ import {
   MODEL, TTS_MODEL, TTS_VOICES, buildExtractRequest, buildClassifyRequest, readJsonResult,
   validateClassification, validateExtraction, buildTtsRequest, STT_MODEL, buildSttForm, readSttResult,
   VOICE_TONES, GEMINI_TTS_MODEL, GEMINI_TTS_VOICE, GEMINI_TTS_LOCATION, buildGeminiTtsRequest, readGeminiTtsResult,
+  GEMINI_STT_MODEL, GEMINI_STT_LOCATION, buildGeminiSttRequest, readGeminiSttResult,
 } from '../src/ai.js';
+
+test('Gemini listening sends the recording as it is and asks for one transcript in Roman letters, with thinking off', () => {
+  const audio = Buffer.from('a recording');
+  const request = buildGeminiSttRequest(audio, 'audio/webm');
+  assert.equal(GEMINI_STT_MODEL, 'gemini-3.8-flash');
+  assert.equal(GEMINI_STT_LOCATION, 'global');
+  assert.equal(request.model, GEMINI_STT_MODEL);
+  const [recording, prompt] = request.contents[0].parts;
+  assert.deepEqual(recording.inlineData, { mimeType: 'audio/webm', data: audio.toString('base64') });
+  assert.match(prompt.text, /Roman letters/);
+  assert.match(prompt.text, /digits/);
+  assert.equal(request.config.responseMimeType, 'application/json');
+  assert.deepEqual(request.config.responseSchema.required, ['transcript']);
+  assert.equal(request.config.thinkingConfig.thinkingBudget, 0); // 1.6 to 3.5 s a line with thinking off (6 Dec)
+});
+
+test('a Gemini transcript is used only when the answer is JSON with a string transcript', () => {
+  const answerOf = (text) => ({ candidates: [{ content: { parts: [{ text }] } }] });
+  assert.deepEqual(readGeminiSttResult(answerOf('{"transcript":"  Aama "}')), { transcript: 'Aama' });
+  assert.deepEqual(readGeminiSttResult(answerOf('{"transcript":""}')), { transcript: '' });
+  assert.equal(readGeminiSttResult(answerOf('Aama')), null);
+  assert.equal(readGeminiSttResult(answerOf('{"transcript":5}')), null);
+  assert.equal(readGeminiSttResult({ candidates: [] }), null);
+  assert.equal(readGeminiSttResult(answerOf(JSON.stringify({ transcript: 'x'.repeat(5000) }))).transcript.length, 600);
+});
 
 const answer = (json, extra = {}) => ({
   choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(json), refusal: null }, ...extra }],
