@@ -6,7 +6,7 @@ import { INTENTS, findDate } from '../src/parse.js';
 import { TODAY } from '../src/lines.js';
 import {
   MODEL, TTS_MODEL, TTS_VOICES, buildExtractRequest, buildClassifyRequest, readJsonResult,
-  validateClassification, validateExtraction, buildTtsRequest,
+  validateClassification, validateExtraction, buildTtsRequest, STT_MODEL, buildSttForm, readSttResult,
 } from '../src/ai.js';
 
 const answer = (json, extra = {}) => ({
@@ -90,4 +90,22 @@ test('the ElevenLabs request speaks each line with the voice for its language, a
   assert.ok(buildTtsRequest('வணக்கம்', 'ta-IN', { format: 'pcm_16000' }).url.endsWith('output_format=pcm_16000'));
   assert.throws(() => buildTtsRequest('hello', 'fr-FR'));
   assert.throws(() => buildTtsRequest('hello', 'en-IN', { tone: 'shouting' })); // only the tones the lines use
+});
+
+test('the ElevenLabs speech-to-text form carries the recording, the Scribe model and digits for numbers', async () => {
+  const form = buildSttForm(new Uint8Array([1, 2, 3]), 'audio/webm;codecs=opus');
+  assert.equal(STT_MODEL, 'scribe_v3');
+  assert.equal(form.get('model_id'), 'scribe_v3');
+  assert.equal(form.get('numbers_format'), 'digits'); // "30 tareekh" must reach the rules as a number
+  const file = form.get('file');
+  assert.equal(file.type, 'audio/webm;codecs=opus');
+  assert.deepEqual([...new Uint8Array(await file.arrayBuffer())], [1, 2, 3]);
+});
+
+test('ElevenLabs transcripts are read defensively', () => {
+  assert.deepEqual(readSttResult({ text: ' 30 tareekh ', language_code: 'hin' }), { transcript: '30 tareekh', language: 'hin' });
+  assert.deepEqual(readSttResult({ text: '' }), { transcript: '', language: null }); // silence is an answer, not an error
+  assert.equal(readSttResult({ transcripts: [{ text: 'x' }] }), null); // the multichannel shape is never asked for
+  assert.equal(readSttResult({ detail: { status: 'invalid_api_key' } }), null);
+  assert.equal(readSttResult(null), null);
 });

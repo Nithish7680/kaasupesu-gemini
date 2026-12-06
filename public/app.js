@@ -15,6 +15,7 @@ import {
 } from '/src/flows.js';
 
 const MIN_RECORDING_MS = 1000; // a recording under one second counts as a failed one
+const MIC_GRANT_WAIT_MS = 3000; // how long a release waits for a microphone permission that nobody has answered
 const SILENCE_SECONDS = 8; // what the "stay silent" button stands for
 const SPEECH_TIMEOUT_MS = 20000;
 const TOAST_MS = 4000;
@@ -46,7 +47,7 @@ const $tabs = document.querySelectorAll('[data-tab]');
 
 let app = {
   tab: 'owner',
-  config: { tts: false, llm: false, live: false },
+  config: { stt: false, tts: false, llm: false, live: false },
   sound: true,
   busy: false,
   listening: null,
@@ -103,6 +104,12 @@ function notifyWhatsApp(bill, state) {
 
 async function postJson(url, body) {
   const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  return response.json();
+}
+
+async function postAudio(url, blob) {
+  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   return response.json();
 }
@@ -229,12 +236,12 @@ async function playTurns(turns, from) {
 }
 
 // --- Listening ------------------------------------------------------------------------------------
-// The browser's en-IN speech recognition.
+// With ElevenLabs listening on (both keys): record and send the recording to /api/stt. Without: the browser's en-IN recognition.
 
-const mic = { target: null, stopping: false, startedAt: 0, ready: Promise.resolve(), recognition: null, transcript: '' };
+const mic = { target: null, stopping: false, startedAt: 0, ready: Promise.resolve(), stream: null, recorder: null, chunks: [], recognition: null, transcript: '' };
 
 function resetMic() {
-  Object.assign(mic, { target: null, stopping: false, recognition: null, transcript: '' });
+  Object.assign(mic, { target: null, stopping: false, stream: null, recorder: null, chunks: [], recognition: null, transcript: '' });
   update({ listening: null });
 }
 
@@ -245,9 +252,45 @@ function startListening(target) {
     notice(`The microphone works only on localhost or HTTPS: open http://localhost${location.port ? `:${location.port}` : ''}, or type.`);
     return;
   }
-  Object.assign(mic, { target, startedAt: performance.now(), transcript: '' });
+  Object.assign(mic, { target, startedAt: performance.now(), chunks: [], transcript: '' });
   update({ listening: target });
-  mic.ready = openRecognition();
+  mic.ready = app.config.stt ? openRecorder() : openRecognition();
+}
+
+const stopTracks = (stream) => stream?.getTracks().forEach((track) => track.stop());
+
+async function openRecorder() {
+  const { startedAt } = mic;
+  let stream = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (!mic.target || mic.startedAt !== startedAt) {
+      stopTracks(stream); // the hold ended before the permission came: nobody is listening any more
+      return;
+    }
+    const recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (event) => {
+      if (event.data.size) mic.chunks = [...mic.chunks, event.data];
+    };
+    recorder.start();
+    mic.stream = stream;
+    mic.recorder = recorder;
+  } catch (err) {
+    stopTracks(stream);
+    console.warn('Microphone unavailable:', err.message);
+    notice('Microphone unavailable. Type instead.');
+  }
+}
+
+function stopRecorder() {
+  return new Promise((resolve) => {
+    const { recorder } = mic;
+    recorder.onstop = () => {
+      stopTracks(mic.stream);
+      resolve(new Blob(mic.chunks, { type: recorder.mimeType || 'audio/webm' }));
+    };
+    recorder.stop();
+  });
 }
 
 async function openRecognition() {
@@ -284,10 +327,20 @@ async function stopListening() {
   const { target } = mic;
   if (!target || mic.stopping) return; // a second Stop tap or release must not run this twice
   mic.stopping = true;
-  await mic.ready;
+  await Promise.race([mic.ready, new Promise((resolve) => setTimeout(resolve, MIC_GRANT_WAIT_MS))]);
   const heldMs = performance.now() - mic.startedAt;
   let text = '';
-  if (mic.recognition) {
+  if (mic.recorder) {
+    const blob = await stopRecorder();
+    if (heldMs >= MIN_RECORDING_MS && blob.size > 0) {
+      try {
+        text = (await postAudio('/api/stt', blob)).transcript ?? '';
+      } catch (err) {
+        console.warn(err.message);
+        notice('Could not transcribe that. Type instead.');
+      }
+    }
+  } else if (mic.recognition) {
     await stopRecognition();
     text = heldMs >= MIN_RECORDING_MS ? mic.transcript : '';
   }
@@ -469,9 +522,9 @@ function playMoment(billId, callIndex) {
 function render() {
   const focusedForm = document.activeElement?.closest?.('form')?.dataset.form;
   $tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.tab === app.tab)));
-  const { tts, llm, live } = app.config;
+  const { stt, tts, llm, live } = app.config;
   const keyNote = llm ? '' : ' · OpenAI key not set'; // so a judge running without keys sees why it's the rules
-  $mode.textContent = `browser listening · ${tts ? 'ElevenLabs' : 'browser'} voice · ${llm ? 'GPT' : 'rules'} reading${live ? ' · Gemini Live calls' : ''}${keyNote}`;
+  $mode.textContent = `${stt ? 'ElevenLabs' : 'browser'} listening ·${tts ? 'ElevenLabs' : 'browser'} voice · ${llm ? 'GPT' : 'rules'} reading${live ? ' · Gemini Live calls' : ''}${keyNote}`;
   $sound.textContent = app.sound ? 'Sound on' : 'Sound off';
   $sound.setAttribute('aria-pressed', String(app.sound));
   $ownerLabel.textContent = `Owner · ${OWNER.business}, ${OWNER.city}`;

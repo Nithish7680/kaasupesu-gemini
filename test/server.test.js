@@ -41,14 +41,14 @@ test('with no keys, the page opens at any address, as a judge may open the Docke
   assert.equal(await statusFor(8791, 'localhost:8791'), 200);
   const tts = await fetch('http://127.0.0.1:8791/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"hello","language":"en-IN"}' });
   assert.equal(tts.status, 503); // no ElevenLabs key: the browser's voice speaks
-  const stt = await fetch('http://127.0.0.1:8791/api/stt', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: 'RIFF' });
-  assert.equal(stt.status, 404); // no speech-to-text route: the browser's own recognition hears the owner
+  const stt = await fetch('http://127.0.0.1:8791/api/stt', { method: 'POST', headers: { 'Content-Type': 'audio/webm' }, body: 'x' });
+  assert.equal(stt.status, 503); // no ElevenLabs key: the browser's own recognition hears the owner
 });
 
 test('with an OpenAI key set, only 127.0.0.1 and localhost are answered, and the voice stays off', async (t) => {
   const child = await start(8792, { OPENAI_API_KEY: 'test-placeholder' });
   t.after(() => child.kill());
-  assert.deepEqual(await configFor(8792), { tts: false, llm: true, live: false });
+  assert.deepEqual(await configFor(8792), { stt: false, tts: false, llm: true, live: false });
   assert.equal(await statusFor(8792, '192.168.1.20:8792'), 403);
   assert.equal(await statusFor(8792, 'localhost:8792'), 200);
   assert.equal(await statusFor(8792, '127.0.0.1:8792'), 200);
@@ -57,10 +57,19 @@ test('with an OpenAI key set, only 127.0.0.1 and localhost are answered, and the
 test('an ElevenLabs key alone turns on only the voice, and the address rule with it', async (t) => {
   const child = await start(8794, { ELEVENLABS_API_KEY: 'test-placeholder' });
   t.after(() => child.kill());
-  assert.deepEqual(await configFor(8794), { tts: true, llm: false, live: false });
+  assert.deepEqual(await configFor(8794), { stt: false, tts: true, llm: false, live: false });
   assert.equal(await statusFor(8794, '192.168.1.20:8794'), 403);
   const odd = await fetch('http://127.0.0.1:8794/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"hello","language":"en-IN","tone":"shouting"}' });
   assert.equal(odd.status, 400); // a tone the lines never use is refused before ElevenLabs is asked
+});
+
+test('ElevenLabs listening is offered only with both keys, because the rules cannot read Tamil or Devanagari script', async (t) => {
+  const child = await start(8795, { OPENAI_API_KEY: 'test-placeholder', ELEVENLABS_API_KEY: 'test-placeholder' });
+  t.after(() => child.kill());
+  assert.deepEqual(await configFor(8795), { stt: true, tts: true, llm: true, live: false });
+  const post = (type, body) => fetch('http://127.0.0.1:8795/api/stt', { method: 'POST', headers: { 'Content-Type': type }, body });
+  assert.equal((await post('application/json', '{}')).status, 415); // audio only
+  assert.equal((await post('audio/webm', '')).status, 400); // an empty recording is refused before ElevenLabs is asked
 });
 
 // --- Live calls --------------------------------------------------------------------------------------

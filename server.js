@@ -1,5 +1,5 @@
-// Local server for the KaasuPesu prototype. Serves the screen and, when keys are set in .env, forwards reading
-// to OpenAI and voice to ElevenLabs. Listens on 127.0.0.1 unless HOST says otherwise (the
+// Local server for the KaasuPesu prototype. Serves the screen and, when keys are set in .env, forwards listening
+// and voice to ElevenLabs and reading to OpenAI. Listens on 127.0.0.1 unless HOST says otherwise (the
 // Docker image sets 0.0.0.0 and never gets keys); keys never reach the browser. With LIVE_CALLS=1 it also relays
 // live calls to Gemini Live, signed in with the login of the machine.
 import http from 'node:http';
@@ -32,7 +32,7 @@ const LIVE_CALL_MAX_MS = wholeNumber(process.env.LIVE_CALL_MAX_S, 300) * 1000;
 // A public service's own names, without a port (Cloud Run gives each service two): PUBLIC_HOST=a.run.app,b.run.app
 const PUBLIC_HOSTS = (process.env.PUBLIC_HOST ?? '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean);
 const TIMEOUT_MS = 20_000;
-const LIMITS = { json: 16 * 1024, text: 2000, speech: 1000, asked: 300, contacts: 50 };
+const LIMITS = { json: 16 * 1024, audio: 5 * 1024 * 1024, text: 2000, speech: 1000, asked: 300, contacts: 50 };
 const JS = 'text/javascript; charset=utf-8';
 const STATIC = new Map([
   ['/', ['public/index.html', 'text/html; charset=utf-8']],
@@ -121,14 +121,16 @@ async function sendStatic(res, pathname) {
 
 const bearer = (key) => ({ Authorization: `Bearer ${key}` }); // OpenAI; ElevenLabs takes an xi-api-key header
 
-// One POST to a provider. Failures are logged here (never the key) and reach the browser as a 502.
+// One POST to a provider: JSON, or a FormData upload (fetch then sets the multipart Content-Type itself).
+// Failures are logged here (never the key) and reach the browser as a 502.
 async function callProvider(label, url, auth, body) {
+  const isUpload = body instanceof FormData;
   let response;
   try {
     response = await fetch(url, {
       method: 'POST',
-      headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      headers: isUpload ? auth : { ...auth, 'Content-Type': 'application/json' },
+      body: isUpload ? body : JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
@@ -144,6 +146,19 @@ async function callProvider(label, url, auth, body) {
 }
 
 const jsonOf = (response) => response.json().catch(() => null);
+
+// The browser sends the recording as it made it (audio/webm, audio/mp4 ...); ElevenLabs Scribe reads it as it is.
+async function handleStt(req, res) {
+  if (!ELEVENLABS_KEY) throw new HttpError(503, 'stt_not_configured');
+  const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+  if (!type.startsWith('audio/')) throw new HttpError(415, 'audio_required');
+  const audio = await readBody(req, LIMITS.audio);
+  if (!audio.length) throw new HttpError(400, 'empty_audio');
+  const form = ai.buildSttForm(audio, type);
+  const result = ai.readSttResult(await jsonOf(await callProvider('elevenlabs', ai.ELEVENLABS_STT_URL, { 'xi-api-key': ELEVENLABS_KEY }, form)));
+  if (!result) throw new HttpError(502, 'stt_unusable');
+  sendJson(res, 200, result);
+}
 
 async function handleTts(req, res) {
   if (!ELEVENLABS_KEY) throw new HttpError(503, 'tts_not_configured');
@@ -201,11 +216,13 @@ async function handleLiveTicket(req, res) {
   sendJson(res, 200, { ticket: tickets.issue(result.ctx) });
 }
 
+// ElevenLabs listening is offered only with GPT reading on: Scribe may write Tamil or Devanagari, which the rules can't read.
 const ROUTES = {
   'GET /api/config': (req, res) => sendJson(res, 200, {
-    tts: Boolean(ELEVENLABS_KEY), llm: Boolean(OPENAI_KEY), live: LIVE_ON,
+    stt: Boolean(ELEVENLABS_KEY && OPENAI_KEY), tts: Boolean(ELEVENLABS_KEY), llm: Boolean(OPENAI_KEY), live: LIVE_ON,
   }),
   'POST /api/live/ticket': handleLiveTicket,
+  'POST /api/stt': handleStt,
   'POST /api/tts': handleTts,
   'POST /api/extract': handleExtract,
   'POST /api/classify': handleClassify,
@@ -263,7 +280,8 @@ server.listen(PORT, HOST, () => {
   console.log(`KaasuPesu prototype: http://${SHOWN_HOST}:${PORT}`);
   const voice = ELEVENLABS_KEY ? `ElevenLabs (${ai.TTS_MODEL})` : 'browser';
   const reading = OPENAI_KEY ? `OpenAI (${ai.MODEL})` : 'built-in rules';
-  console.log(`  listening: browser · voice: ${voice} · reading: ${reading}`);
+  const listening = ELEVENLABS_KEY && OPENAI_KEY ? `ElevenLabs (${ai.STT_MODEL})` : 'browser';
+  console.log(`  listening: ${listening} · voice: ${voice} · reading: ${reading}`);
   if (!OPENAI_KEY) console.log('  OpenAI key not set: GPT reading is off (see the README, "Environment variables").');
   if (!ELEVENLABS_KEY) console.log(`  ElevenLabs key not set: the browser's voice speaks (see the README, "Environment variables").`);
   console.log(LIVE_ON ? `  live calls: Gemini Live (${GCP_PROJECT}, ${GCP_LOCATION})`

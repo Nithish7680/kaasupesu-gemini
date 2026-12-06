@@ -66,9 +66,16 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 - **The legal line is decided by `legalLineApplies` before the session** and goes into the instructions only when true.
 - **On an interruption the browser flushes its playback queue**, or the agent seems to keep talking.
 - **Wispr Flow is out of the build (6 Dec, the owner's request).** It was the Wispr entry's listening vendor. Gemini
-  Live hears the buyer; the browser's own speech recognition (or the text box) hears the owner. Removed: `/api/stt`,
-  the Wispr request helpers in `src/ai.js`, `src/audio.js`, the page's recorder path, `WISPR_API_KEY` and every Wispr
-  label. `docs/` keeps the history.
+  Live hears the buyer; the owner is heard by the next decision. Removed: `/api/stt`, the Wispr request helpers in
+  `src/ai.js`, `src/audio.js`, the page's recorder path, `WISPR_API_KEY` and every Wispr label. `docs/` keeps the history.
+- **Listening is ElevenLabs Scribe (6 Dec, the owner's "use elevan labs as stt").** The owner's mic, and the simulated
+  buyer's, record in the browser (`MediaRecorder`) and `POST /api/stt` sends the recording as it is to ElevenLabs
+  `scribe_v3` (`buildSttForm` and `readSttResult` in `src/ai.js`). No language is named: Scribe detects it, and numbers
+  come back as digits. It is on only with both `ELEVENLABS_API_KEY` and `OPENAI_API_KEY` (`/api/config` `stt`), because
+  Scribe may write Tamil or Devanagari, which only the GPT reading can use; with either key missing, the browser's own
+  recognition listens, as before. The live buyer call is unchanged: Gemini Live transcribes it (`inputAudioTranscription`).
+  Not served on Vercel (`api/ai.js` has no `/stt`). A release waits at most 3 s for a microphone permission nobody has
+  answered, so the button cannot stick on "Listening…".
 
 ### Open (needed from the owner; the full list is "Open decisions" in `docs/STACK.md`)
 1. The coupon (read 2 Dec in `Billing > Credits` on the owner's billing account): ₹9,244.13 (USD 100), one-time,
@@ -134,6 +141,20 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 - Notes follow the ASD-STE100 Issue 9 rules, self-checked. Never write "compliant" or "certified".
 
 ## Verification log
+
+- 2026-12-06 (ElevenLabs Scribe for listening, at the owner's "use elevan labs as stt"): API read in ElevenLabs'
+  docs through Context7 (`POST /v1/speech-to-text`, multipart `file` and `model_id`, `scribe_v3` the current model,
+  `numbers_format` only on `scribe_v3`, single-channel answer with `text` and `language_code` at the top). Tests first and
+  red (`ai.test.js` could not load the new exports; 4 server tests failed on `stt` in the config and on `/api/stt`), then
+  `npm test` **226/226**, arch-scan 15 files 0 violations, secret scan 0 findings, keyless browser check **4/4**.
+  A scratch check in headless Chromium (placeholder keys, a fake microphone, `/api/stt` stubbed in the browser, kept
+  outside the repo): **10/10**; a 28 KB `audio/webm;codecs=opus` recording is posted to `/api/stt` and the transcript lands
+  in the owner chat with the "voice" tag. It also found a real bug in the first version: a microphone permission nobody
+  answers left the button on "Listening…" for good; red first, then fixed (a release waits at most 3 s, and a permission
+  that arrives late lets go of the stream). `public/app.js` is now 823 lines (cap 855). **Not checked:** a real call to
+  ElevenLabs (there is no key here), so the request shape, `numbers_format` and the accuracy on Tamil, Hindi and Tanglish
+  are untested; a real microphone; Safari, where `MediaRecorder` gives `audio/mp4`; the Cloud Run service, which has no
+  ElevenLabs key and so keeps the browser's recognition; and Vercel, which does not serve `/api/stt`. Not committed.
 
 - 2026-12-06 (Wispr Flow removed, at the owner's "remove the wispr flow from the build"): tests changed first and
   red (5 failed: `/api/stt` answered 503, not 404, and `/api/config` still carried `stt`), then `npm test` **223/223**

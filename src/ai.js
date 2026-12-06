@@ -7,9 +7,11 @@ import { VOICE_TONES } from './lines.js';
 export const MODEL = 'gpt-6-luna'; // OpenAI's most efficient current model; this is labelling, not reasoning
 export const TTS_MODEL = 'eleven_v4'; // ElevenLabs' most emotive model: it takes audio tags such as [warmly]
 export const TTS_STABILITY = 0.5; // the "Natural" setting: expressive, without drifting from the voice
+export const STT_MODEL = 'scribe_v3'; // ElevenLabs' most accurate model for recorded audio; it detects Hindi, Tamil and English itself
 export { VOICE_TONES };
 export const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 export const ELEVENLABS_TTS_URL = 'https://api.elevenlabs.io/v1/text-to-speech';
+export const ELEVENLABS_STT_URL = 'https://api.elevenlabs.io/v1/speech-to-text';
 export const TONES = Object.freeze(['calm', 'annoyed', 'unsure']);
 export const LANGUAGE_CODES = Object.freeze(['hi-IN', 'ta-IN', 'en-IN']);
 // The voice KaasuPesu speaks each language with, from the ElevenLabs library: voices made for human-sounding calls.
@@ -124,6 +126,23 @@ export function validateExtraction(x) {
     billDateText: clean(x.bill_date_text, LIMITS.dateText),
     language: ['hi', 'ta', 'en'].includes(x.call_language) ? x.call_language : null,
   };
+}
+
+// ElevenLabs speech-to-text: the browser's recording as it is (WebM, MP4 or WAV; Scribe reads them all), the Scribe model,
+// and numbers as digits so "30 tareekh" reaches the date rules as 30. No language is named: Scribe detects it, which
+// suits the owner's Tanglish and the buyers' Hindi, Tamil or English.
+export function buildSttForm(audioBytes, mimeType) {
+  const form = new FormData();
+  form.append('model_id', STT_MODEL);
+  form.append('numbers_format', 'digits');
+  form.append('file', new Blob([audioBytes], { type: mimeType }), 'speech');
+  return form;
+}
+
+// A single-channel answer has the text at the top. The multichannel shape ({ transcripts }) is never asked for.
+export function readSttResult(json) {
+  if (typeof json?.text !== 'string') return null;
+  return { transcript: json.text.trim(), language: typeof json.language_code === 'string' ? json.language_code : null };
 }
 
 // ElevenLabs text-to-speech: the voice for the line's language, MP3 unless a format is given, and the line's tone as
