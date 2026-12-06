@@ -152,6 +152,13 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-06 (the call did not always hang up by itself; the owner's "fix the hang-up issue, call termination is not
+  happening"): on the public link one WhatsApp call in three ended by the 20 s idle timer, because the page closed the call
+  only when the goodbye's transcript arrived before the turn ended, and any cut-in cancelled it. Now the server decides:
+  after the final answer (the WhatsApp answer, or a firm outcome), the first Gemini turn with audio sends one `close` event,
+  and the page hangs up once that audio has played. Tests first and red (4), then `npm test` 273/273, arch 0. Real Gemini,
+  local code: two WhatsApp calls and one Tamil refusal call, each hung up by itself.
+
 - 2026-12-06 (fix 2, every buyer answer gets an intent; the owner's "go ahead with fix 2", built by the ecc:tdd-guide
   agent test-first and reviewed by the ecc:code-reviewer agent): a third Live tool, `record_outcome` (paid, refused, dispute,
   call_later, wrong_person, vague), stored with the buyer's own transcribed words; the intent "refused" end to end (summary,

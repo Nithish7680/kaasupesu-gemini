@@ -223,3 +223,36 @@ test('a promise still goes through record_promise only: record_outcome never rec
   assert.deepEqual(ofType(effects, 'promise'), []);
   assert.deepEqual(ofType(effects, 'outcome'), []);
 });
+
+// --- Ending the call: the server decides from Gemini's audio, not from the transcript -------------------------------
+const AUDIO = { serverContent: { modelTurn: { parts: [{ inlineData: { data: 'AAAA', mimeType: 'audio/pcm;rate=24000' } }] } } };
+const DONE = { serverContent: { turnComplete: true } };
+const CUT = { serverContent: { interrupted: true } };
+const answerBill = (id) => ({ toolCall: { functionCalls: [{ id, name: 'send_whatsapp_bill', args: { buyer_quote: 'haan' } }] } });
+const answerOutcome = (id, intent) => ({ toolCall: { functionCalls: [{ id, name: 'record_outcome', args: { intent, buyer_quote: 'x', reason: 'r' } }] } });
+const PROMISED = [heard('30 tareekh tak kar denge'), toolCall('p1'), AUDIO, DONE];
+
+test('after the WhatsApp answer, the first Gemini turn with audio ends the call, even when its words come later', () => {
+  const offered = replay(PROMISED);
+  assert.deepEqual(ofType(offered.effects, 'close'), [], 'the confirmation and the WhatsApp question never end the call');
+  const silent = replay([...PROMISED, heard('हाँ, भेज दो'), answerBill('b1'), DONE]);
+  assert.deepEqual(ofType(silent.effects, 'close'), [], 'a turn with no audio after the answer is not the goodbye');
+  const ended = replay([...PROMISED, heard('हाँ, भेज दो'), answerBill('b1'), AUDIO, DONE, AUDIO, DONE]);
+  assert.deepEqual(ofType(ended.effects, 'close'), [{ type: 'close' }], 'exactly once');
+  const no = replay([...PROMISED, heard('nahi'), answerBill('b1'), AUDIO, DONE]);
+  assert.equal(ofType(no.effects, 'close').length, 1, 'a no to the bill ends the call too');
+});
+
+test('a cut-in after the final answer does not cancel the end: the next turn with audio ends the call', () => {
+  const { effects } = replay([...PROMISED, heard('हाँ, भेज दो'), answerBill('b1'), AUDIO, CUT, heard('ok, thanks'), AUDIO, DONE]);
+  assert.equal(ofType(effects, 'close').length, 1);
+});
+
+test('a firm outcome ends the call after the goodbye; a vague one keeps the call open', () => {
+  const refused = replay([heard('அதெல்லாம் கட்ட முடியாதுங்க'), answerOutcome('o1', 'refused'), AUDIO, DONE]);
+  assert.equal(ofType(refused.effects, 'close').length, 1);
+  const vague = replay([heard('paakkalam'), answerOutcome('o2', 'vague'), AUDIO, DONE]);
+  assert.deepEqual(ofType(vague.effects, 'close'), []);
+  const laterPromise = replay([heard('aprom call pannunga'), answerOutcome('o3', 'call_later'), heard('sari, 30 tak'), toolCall('p9', '30 tak'), AUDIO, DONE]);
+  assert.deepEqual(ofType(laterPromise.effects, 'close'), [], 'a promise after a firm answer asks the WhatsApp question first');
+});

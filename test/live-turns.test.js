@@ -315,3 +315,9 @@ test('through the relay: Gemini calls record_outcome and the page gets the tool 
   assert.deepEqual(spoken(call).map(([, text]) => text), [REFUSAL, 'record_outcome → recorded (refused)']);
   assert.equal(call.state.outcome, 'refused');
 });
+
+test('the server\'s close event asks the page to hang up once the goodbye has played', () => {
+  const call = play(opened(), [{ type: 'close' }], START_MS + 2000);
+  assert.equal(call.live.closing, true);
+  assert.equal(applyLiveEvent(call, { type: 'close' }, START_MS + 3000), call, 'a second close changes nothing');
+});

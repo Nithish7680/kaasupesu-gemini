@@ -77,6 +77,9 @@ function onTool(call, event, at) {
 }
 
 // The server sends this only when the gate read a yes to the WhatsApp offer, after a recorded promise.
+// The server saw the goodbye after the final answer: hang up once it has played.
+const onClose = (call) => (call.live.closing ? call : withLive(call, { closing: true }));
+
 const onBillSent = (call, event) => (event.billId === call.billId ? { ...call, state: { ...call.state, billSent: true } } : call);
 
 // The key moment points at the words of the buyer that made the promise.
@@ -155,7 +158,7 @@ export function liveStats({ gaps, usd }) {
 }
 
 const HANDLERS = Object.freeze({
-  ready: onReady, said: onSaid, heard: onHeard, tool: onTool, promise: onPromise, outcome: onOutcome, billSent: onBillSent,
+  ready: onReady, said: onSaid, heard: onHeard, tool: onTool, promise: onPromise, outcome: onOutcome, billSent: onBillSent, close: onClose,
   interrupted: onInterrupted, turnComplete: onTurnComplete, usage: onUsage, latency: onLatency, error: onError, ended: onEnded,
 });
 

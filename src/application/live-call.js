@@ -103,7 +103,12 @@ export function sessionSetup(ctx) {
 
 // --- One Gemini message in, a new state and a list of effects out ---------------------------------------
 
-export const initialLiveState = ({ billId }) => ({ billId, heard: '', handled: {}, pending: null, promise: null, usage: null });
+// finishing: the final answer is in (the WhatsApp answer, or a firm outcome); the next Gemini turn with audio is the goodbye.
+export const initialLiveState = ({ billId }) => ({
+  billId, heard: '', handled: {}, pending: null, promise: null, usage: null, finishing: false, spokeAfterFinal: false, closeSent: false,
+});
+
+const finishing = (state, on) => (on ? { ...state, finishing: true, spokeAfterFinal: false } : state);
 
 const toolResponse = (call, response) => ({ type: 'toolResponse', id: call.id, name: call.name, response });
 
@@ -112,7 +117,7 @@ function decideBill(state, call) {
   const sent = Boolean(state.promise) && classifyConfirm(state.heard) === 'yes';
   const response = { result: sent ? 'sent' : 'not_sent' };
   return {
-    state: { ...state, heard: '', pending: null, handled: { ...state.handled, [call.id]: response }, billSent: state.billSent || sent },
+    state: finishing({ ...state, heard: '', pending: null, handled: { ...state.handled, [call.id]: response }, billSent: state.billSent || sent }, true),
     effects: [toolResponse(call, response), ...(sent && !state.billSent ? [{ type: 'billSent', billId: state.billId }] : [])],
   };
 }
@@ -126,7 +131,7 @@ function decideOutcome(state, call) {
   const recorded = OUTCOME_INTENTS.includes(intent);
   const response = recorded ? { result: 'recorded', intent } : { result: 'not_recorded' };
   return {
-    state: { ...state, heard: '', pending: null, handled: { ...state.handled, [call.id]: response } },
+    state: finishing({ ...state, heard: '', pending: null, handled: { ...state.handled, [call.id]: response } }, recorded && intent !== 'vague'),
     effects: [toolResponse(call, response), ...(recorded ? [{ type: 'outcome', billId: state.billId, intent,
       reason: cleaned(reason, MAX_REASON_CHARS), quote: cleaned(state.heard, MAX_QUOTE_CHARS) }] : [])],
   };
@@ -145,7 +150,7 @@ function decide(state, call, today) {
   const recorded = response.result === 'recorded';
   return {
     state: { ...state, heard: '', pending: null, handled: { ...state.handled, [call.id]: response },
-      promise: recorded ? response.date : state.promise },
+      promise: recorded ? response.date : state.promise, finishing: recorded ? false : state.finishing }, // a promise: the WhatsApp question comes first
     effects: [toolResponse(call, response), ...(recorded ? [{ type: 'promise', billId: state.billId, date: response.date }] : [])],
   };
 }
@@ -176,8 +181,12 @@ function contentStep(state, content, today) {
   const heardState = heardText ? { ...state, heard: `${state.heard} ${heardText}`.trim() } : state;
   const pending = heardText && heardState.pending ? decide(heardState, heardState.pending, today)
     : { state: heardState, effects: [] };
+  // The end of the call is decided from Gemini's audio, not its transcript, which can come after the turn ends; a cut-in
+  // does not cancel it. The page hangs up once the goodbye has played.
+  const spoke = pending.state.spokeAfterFinal || (pending.state.finishing && audio.length > 0);
+  const close = Boolean(content.turnComplete) && pending.state.finishing && spoke && !pending.state.closeSent;
   return {
-    state: pending.state,
+    state: { ...pending.state, spokeAfterFinal: spoke, closeSent: pending.state.closeSent || close },
     effects: [
       ...audio,
       ...(heardText ? [{ type: 'heard', text: heardText }] : []),
@@ -185,6 +194,7 @@ function contentStep(state, content, today) {
       ...(saidText ? [{ type: 'said', text: saidText }] : []),
       ...(content.interrupted ? [{ type: 'interrupted' }] : []),
       ...(content.turnComplete ? [{ type: 'turnComplete' }] : []),
+      ...(close ? [{ type: 'close' }] : []),
     ],
   };
 }
