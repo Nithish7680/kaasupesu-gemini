@@ -9,6 +9,8 @@ Built for Hack2skill's *Build with Google Gemini*, problem statement 04: real-wo
 The buyer call is live Gemini audio, in Hindi, Tamil or English. **WhatsApp is simulated and there is no real
 phone line yet**: the buyer speaks into the browser's microphone, and nothing is sent to a real person.
 
+**Demo video: https://youtu.be/ekHvXwtNRYI** · Try it live: https://kaasupesu-jqslytrbgq-el.a.run.app
+
 ## The loop
 
 | Step | What happens | Where |
