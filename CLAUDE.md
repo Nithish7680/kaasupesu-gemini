@@ -152,6 +152,14 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-06 (the demo video, and the street sound too loud): the owner's 3:00 recording was cut to 1:51
+  (`~/Movies/KaasuPesu-demo.mp4`, not in git): the waits removed, the Ramesh and Priya calls kept with the owner's voice, and
+  four ElevenLabs narration lines (Darshan, eleven_v4, audio tags) placed only in the gaps (checked against the speech
+  map: no overlap), -16.4 LUFS. The street sound was taken out of the recording by subtracting the known loop, aligned per
+  call by cross-correlation, plus a gentle gate: pauses in the calls went from -34.2/-37.5 dB to -54.4/-60.1 dB with the
+  voices unchanged (the ElevenLabs key has no audio-isolation or speech-to-text permission). The app's ambience gain went
+  from 0.9 to 0.3. Tests first and red, then `npm test` 281/281.
+
 - 2026-12-06 (the first message was slow; the owner's "go ahead with 1, 2 and 3"): Cloud Run logs showed the first note
   of a session waiting 17.9 and 18.4 s, then DEADLINE_EXCEEDED and a fall back to the rules. Now each Gemini client is
   warmed at start (local: ready in 2.4 to 2.7 s), note reading has a 10 s limit, Cloud Run keeps one instance (min 1),

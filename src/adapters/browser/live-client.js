@@ -16,9 +16,10 @@ const MIC = { channelCount: 1, echoCancellation: true, noiseSuppression: true, a
 // An Indian street market under KaasuPesu's voice: a little traffic and people talking, so the call feels live (the
 // owner's choice, 6 Dec; "Indian street market - crowd voices & traffic" by Charlie Atanasyan, levelled to -30 LUFS, about
 // 14 dB under the voice, with fades so the loop does not click). It plays on the speaker side only: the microphone's echo
-// cancellation keeps it out of what Gemini hears. Turn AMBIENCE_GAIN down here if it is too much.
+// cancellation keeps it out of what Gemini hears. At 0.9 the owner found it too loud on the demo recording (6 Dec), so it
+// plays at 0.3, about 10 dB lower: a little street sound under the call.
 export const AMBIENCE_URL = '/sounds/street-market-ambience.mp3';
-export const AMBIENCE_GAIN = 0.9;
+export const AMBIENCE_GAIN = 0.3;
 
 // Starts when Gemini answers, at a random point of the loop, and stops with the call, because the voice context closes
 // then. A failure only leaves the call without the street sound.

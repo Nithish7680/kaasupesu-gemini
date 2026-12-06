@@ -11,5 +11,5 @@ test('the ambience is the street-market loop, small, an MP3, and never louder th
   const bytes = readFileSync(file);
   assert.ok(statSync(file).size < 1_000_000, 'under 1 MB, so a call never waits on it');
   assert.ok(bytes.subarray(0, 3).toString('latin1') === 'ID3' || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0), 'an MP3');
-  assert.ok(AMBIENCE_GAIN > 0 && AMBIENCE_GAIN <= 1);
+  assert.ok(AMBIENCE_GAIN > 0 && AMBIENCE_GAIN <= 0.35, 'a little street sound: the owner found 0.9 too loud (6 Dec)');
 });
