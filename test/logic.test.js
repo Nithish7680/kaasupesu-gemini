@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { TODAY, OWNER, CONTACTS, BILLS, SAMPLE_REPLIES } from '../src/lines.js';
 import {
-  parseAmount, soundAlike, findDate, extractOwnerNote, classifyConfirm, classifyReply,
+  parseAmount, soundAlike, findDate, extractOwnerNote, classifyConfirm, classifyReply, findLanguage,
 } from '../src/parse.js';
 import {
   initialOwnerState, ownerStep, startCall, callStep, summarizeCall,
@@ -266,6 +266,20 @@ test('the owner\'s fourth rehearsal: "कल्पना" (speech-to-text\'s "ca
     const { out } = runOwner([say(note), say(text, 'voice')]);
     assert.equal(out[1].events.length, 0, text); // asked again, corrected or read back in Tamil: never a call
   }
+});
+
+test('the 6 Dec rehearsal: a language with its Tamil ending joined on ("tamila call pannu") is a correction', () => {
+  // At the Hindi read-back, the owner typed "tamila call pannu" and KaasuPesu called Ramesh in Hindi.
+  const note = 'Delhi-la Sharma Garments kitta ₹40,000 baakki irukku. October 12 bill. Avanga accountant Ramesh-ku call pannu.';
+  const cases = [['tamila call pannu', 'ta'], ['tamilla call pannu', 'ta'], ['tamilil pannu', 'ta'], ['englishla call pannu', 'en']];
+  for (const [text, language] of cases) {
+    assert.equal(findLanguage(text), language, text);
+    const { out } = runOwner([say(note), say(text), say('aamaa')]);
+    assert.equal(out[1].events.length, 0, text); // read back again in the new language, not a call
+    assert.equal(out[2].events[0]?.bill.language, language, text);
+  }
+  for (const text of ['hindila call pannu', 'hindiyil pannu']) assert.equal(findLanguage(text), 'hi', text);
+  for (const text of ['tamilnadu', 'tamilan', 'hindu']) assert.equal(findLanguage(text), null, text);
 });
 
 test('a native-script yes with "later", "wait" or "wrong" in it is not a yes', () => {

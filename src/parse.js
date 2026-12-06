@@ -213,9 +213,12 @@ const NATIVE_LANGUAGE_WORDS = [
   ['இங்கிலீஷ்', 'en'], ['ஆங்கில', 'en'], ['इंग्लिश', 'en'], ['अंग्रेज़ी', 'en'], ['अंग्रेजी', 'en'],
 ];
 
+// A Tamil case ending may be joined on with no hyphen: "tamila" and "tamilla" (Tamil-la), "tamilil", "hindiyil".
+const LANGUAGE_NAME = /\b(hindi|tamil|english)(?:a|e|la|le|lla|lle|il|ile|yil|yile)?\b/g;
+
 // The language named last wins, as with contacts ("English illa, Hindi-la"); Tamil-script and Devanagari names count.
 export function findLanguage(text) {
-  const roman = [...normalise(text).matchAll(/\b(hindi|tamil|english)\b/g)].at(-1);
+  const roman = [...normalise(text).matchAll(LANGUAGE_NAME)].at(-1);
   if (roman) return LANGUAGE_WORDS[roman[1]];
   const raw = String(text ?? '');
   const [native] = NATIVE_LANGUAGE_WORDS.map(([word, code]) => ({ at: raw.lastIndexOf(word), code }))
