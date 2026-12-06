@@ -4,10 +4,15 @@
 // pieces and become one turn when the turn ends, so the screen redraws once a turn. Only the 'promise' event of the
 // server records a promise: the rules gate on the server read it in the words of the buyer.
 import { startCall } from '../flows.js';
+import { OUTCOME_INTENTS } from '../parse.js';
+import { INTENT_LABELS } from '../lines.js';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_TURN_CHARS = 1000;
 const MAX_NOTE_CHARS = 60;
+const MAX_REASON_CHARS = 120;
+// A firm answer can be replaced only by another firm answer: 'vague' never replaces one.
+const FIRM = new Set(['promised', ...OUTCOME_INTENTS.filter((intent) => intent !== 'vague')]);
 const MAX_GAPS = 20;
 const MAX_GAP_MS = 60_000;
 
@@ -81,7 +86,21 @@ function onPromise(call, event, at) {
   const flushed = flush(call, false);
   const keyMoment = { label: 'Promise', at: words?.at ?? at };
   // No hang-up yet: KaasuPesu now offers the bill on WhatsApp, and the buyer answers that first.
-  return { ...flushed, state: { ...call.state, outcome: 'promised', promisedDate: event.date, keyMoment } };
+  return { ...flushed, state: { ...call.state, outcome: 'promised', promisedDate: event.date, keyMoment }, live: { ...flushed.live, confirming: false } };
+}
+
+// The server sends this when the gate recorded an answer that is not a date. The last firm answer wins. A firm answer
+// is the last thing the buyer says: the next turn with words is the goodbye. A vague one leaves the call open for a date.
+function onOutcome(call, event, at) {
+  const { intent } = event;
+  if (event.billId !== call.billId || !OUTCOME_INTENTS.includes(intent)) return call;
+  if (intent === 'vague' && FIRM.has(call.state.outcome)) return call;
+  const words = call.turns.findLast((turn) => turn.who === 'buyer');
+  const reason = textOf(event.reason, MAX_REASON_CHARS) || textOf(event.quote, MAX_REASON_CHARS);
+  const keyMoment = { label: INTENT_LABELS[intent], at: words?.at ?? at };
+  const flushed = flush(call, false);
+  const next = { ...flushed, state: { ...call.state, outcome: intent, reason, keyMoment } };
+  return intent === 'vague' ? next : withLive(next, { confirming: true });
 }
 
 // The buyer cut in: what KaasuPesu said so far stays, marked as cut. A cut confirmation never hangs up.
@@ -136,8 +155,8 @@ export function liveStats({ gaps, usd }) {
 }
 
 const HANDLERS = Object.freeze({
-  ready: onReady, said: onSaid, heard: onHeard, tool: onTool, promise: onPromise, billSent: onBillSent, interrupted: onInterrupted,
-  turnComplete: onTurnComplete, usage: onUsage, latency: onLatency, error: onError, ended: onEnded,
+  ready: onReady, said: onSaid, heard: onHeard, tool: onTool, promise: onPromise, outcome: onOutcome, billSent: onBillSent,
+  interrupted: onInterrupted, turnComplete: onTurnComplete, usage: onUsage, latency: onLatency, error: onError, ended: onEnded,
 });
 
 // One event in, a new call out. An event that changes nothing gives back the same call, so the page skips a redraw.

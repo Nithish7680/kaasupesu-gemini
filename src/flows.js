@@ -1,7 +1,7 @@
 // The two conversations as pure decision functions: ownerStep (the owner's note) and callStep (the call).
 // Each takes the current state and one input, and returns a new state plus the lines to say. Nothing here
 // mutates its arguments, talks to the network or reads the clock, so the tests can drive every path.
-import { ownerLines, ownerNextStep, buyerLine, rupees, dayMonth, monthDay } from './lines.js';
+import { ownerLines, ownerNextStep, buyerLine, rupees, dayMonth, monthDay, INTENT_LABELS } from './lines.js';
 import {
   INTENTS, extractOwnerNote, findContact, findDate, classifyConfirm, classifyReply, parseAmount,
   soundAlike, matchChoice, digitsIn, findPhone, groupDigits, daysBetween, isPlausiblePromise,
@@ -281,7 +281,7 @@ function readReply(input, today) {
   if (!model || !INTENTS.includes(model.intent)) return classifyReply(input.text, today);
   const tone = TONES.includes(model.tone) ? model.tone : 'calm';
   if (model.intent !== 'promised') {
-    const reason = clip(model.reason) || (model.intent === 'dispute' ? clip(input.text) : '');
+    const reason = clip(model.reason) || (['dispute', 'refused'].includes(model.intent) ? clip(input.text) : '');
     return { intent: model.intent, date: null, reason, tone };
   }
   const date = findDate(model.dateText || input.text, today, 'future');
@@ -306,7 +306,9 @@ function onDateAnswer(state, input, today, say) {
     case 'paid':
       return { state: { ...next, phase: 'awaitPaidReference', outcome: 'paid', keyMoment: moment('Says paid', at) }, replies: [say('askPaidRef')] };
     case 'dispute':
-      return endCall({ ...next, outcome: 'dispute', reason: reading.reason, keyMoment: moment('Dispute', at) }, [say('willTellOwner'), say('thanks')]);
+    case 'refused':
+      return endCall({ ...next, outcome: reading.intent, reason: reading.reason, keyMoment: moment(INTENT_LABELS[reading.intent], at) },
+        [say('willTellOwner'), say('thanks')]);
     case 'call_later':
       return { state: { ...next, phase: 'awaitCallbackTime', outcome: 'call_later', keyMoment: moment('Call later', at) }, replies: [say('askWhenLater')] };
     case 'wrong_person':
@@ -329,8 +331,8 @@ function onBillOffer(state, text, say) {
 
 const DETAIL = {
   promised: (s) => dayMonth(s.promisedDate),
-  call_later: (s) => s.callback,
-  paid: (s) => s.reference,
+  call_later: (s) => s.callback || s.reason,
+  paid: (s) => s.reference || s.reason,
 };
 
 export function summarizeCall(state, ctx) {
@@ -340,6 +342,7 @@ export function summarizeCall(state, ctx) {
     pronoun: ctx.contact.pronoun ?? 'they',
     date: state.promisedDate ? monthDay(state.promisedDate) : '',
     when: state.callback,
+    reason: state.reason,
     billSent: state.billSent,
   };
   return {
@@ -358,6 +361,7 @@ export function applyCallOutcome(bill, state, record) {
     promisedDate: state.outcome === 'promised' ? state.promisedDate : bill.promisedDate,
     paid: bill.paid || state.outcome === 'paid',
     disputed: bill.disputed || state.outcome === 'dispute',
+    refused: bill.refused || state.outcome === 'refused',
     calls: [...bill.calls, record],
   };
 }
@@ -365,6 +369,7 @@ export function applyCallOutcome(bill, state, record) {
 export function billStatus(bill, today) {
   if (bill.paid) return 'Paid';
   if (bill.disputed) return 'Disputed';
+  if (bill.refused) return 'Refused';
   if (bill.promisedDate) return bill.promisedDate >= today ? 'Promised' : 'Missed';
   return daysBetween(bill.billDate, today) > LEGAL_DAYS ? 'Past 45 days' : 'Waiting';
 }

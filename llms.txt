@@ -2,7 +2,7 @@
 
 > A voice agent prototype that chases unpaid bills for small Indian suppliers, built for Hack2skill's Build with
 > Google Gemini (problem statement 04). The owner speaks a short Tanglish note; KaasuPesu reads the bill back and
-> phones the buyer in Hindi, Tamil or English on Gemini Live (`gemini-3.8-live`). Gemini calls one tool, `record_promise`,
+> phones the buyer in Hindi, Tamil or English on Gemini Live (`gemini-3.8-live`). Gemini calls three tools, `record_promise`, `send_whatsapp_bill` and `record_outcome`,
 > and a rules gate decides, on the buyer's own transcribed words, whether the bill becomes Promised. WhatsApp is
 > simulated; there is no real phone line. Plain JavaScript modules with no build step; the only packages are `ws`
 > and `@google/genai`, loaded only when live calls are on.
@@ -24,7 +24,7 @@ are stale for the Gemini build.
 
 ## The live call
 
-- [src/application/live-call.js](src/application/live-call.js): pure functions for the session setup, the `record_promise` declaration, the promise gate and the Gemini message reducer
+- [src/application/live-call.js](src/application/live-call.js): pure functions for the session setup, the tool declarations (`record_promise`, `send_whatsapp_bill`, `record_outcome`), the gates and the Gemini message reducer
 - [src/application/live-turns.js](src/application/live-turns.js): socket events to the call's turns, the reply gaps and the cost line
 - [src/adapters/server/gemini-live.js](src/adapters/server/gemini-live.js): the one place that calls the Gen AI SDK for Live
 - [src/adapters/server/live-relay.js](src/adapters/server/live-relay.js): the `/live` socket between the browser and Gemini

@@ -3,7 +3,9 @@
 // is re-checked with these same functions, so code always has the last word.
 import { HINDI_DAYS, TAMIL_DAYS, amountWords } from './lines.js';
 
-export const INTENTS = Object.freeze(['promised', 'vague', 'paid', 'dispute', 'call_later', 'wrong_person', 'unclear']);
+export const INTENTS = Object.freeze(['promised', 'vague', 'paid', 'dispute', 'call_later', 'wrong_person', 'refused', 'unclear']);
+// The answers that are not a date, which the live call records with record_outcome. A promise has its own tool.
+export const OUTCOME_INTENTS = Object.freeze(['paid', 'refused', 'dispute', 'call_later', 'wrong_person', 'vague']);
 
 const DAY_MS = 86_400_000;
 

@@ -2,7 +2,7 @@
 // The model hears and speaks. The code decides: a promise counts only when the rules gate reads it in the words the
 // buyer said, as Gemini transcribed them. The paraphrase the model sends (buyer_quote) is never trusted.
 import { startCall } from '../flows.js';
-import { classifyConfirm, classifyReply } from '../parse.js';
+import { OUTCOME_INTENTS, classifyConfirm, classifyReply } from '../parse.js';
 import { buyerLine, dayMonth, rupees } from '../lines.js';
 
 export const LIVE_MODEL = 'gemini-3.8-live';
@@ -31,7 +31,27 @@ export const SEND_WHATSAPP_BILL = Object.freeze({
   behavior: 'BLOCKING',
   parameters: RECORD_PROMISE.parameters,
 });
-const TOOL_NAMES = new Set([RECORD_PROMISE.name, SEND_WHATSAPP_BILL.name]);
+
+// Every other answer about paying: paid, will not pay, a dispute, call later, not the right person, or no clear date.
+export const RECORD_OUTCOME = Object.freeze({
+  name: 'record_outcome',
+  description: 'Record what the buyer answered about paying when it is not a date. Call it when the buyer says the bill is paid, '
+    + 'will not pay, disputes the bill, wants a call later, is not the right person, or gives no clear date. '
+    + 'Pass the intent, the exact words of the buyer and the reason. Say nothing about it until the result arrives.',
+  behavior: 'BLOCKING',
+  parameters: {
+    type: 'OBJECT',
+    properties: {
+      intent: { type: 'STRING', enum: [...OUTCOME_INTENTS], description: 'What the buyer answered.' },
+      buyer_quote: RECORD_PROMISE.parameters.properties.buyer_quote,
+      reason: { type: 'STRING', description: 'Why the buyer said it, in one short English sentence.' },
+    },
+    required: ['intent', 'buyer_quote', 'reason'],
+  },
+});
+const TOOL_NAMES = new Set([RECORD_PROMISE.name, SEND_WHATSAPP_BILL.name, RECORD_OUTCOME.name]);
+const MAX_REASON_CHARS = 120;
+const MAX_QUOTE_CHARS = 200;
 
 const lineText = (line) => line.speak?.text ?? line.text;
 
@@ -48,12 +68,18 @@ function instructionFor(ctx, opening, language) {
     `Facts: the buyer is ${buyer} of ${ctx.contact.business}. The bill is ₹${rupees(ctx.bill.amount)}, dated ${dayMonth(ctx.bill.billDate)}.`,
     'Your goal is one date by which the buyer will pay.',
     'When the buyer names a date, call record_promise with the exact words of the buyer. Say nothing about the promise until the result arrives.',
-    `If the result is "recorded", repeat the date, then ask, word for word: ${fixed('offerBill')}`,
+    `If the result of record_promise is "recorded", repeat the date, then ask, word for word: ${fixed('offerBill')}`,
     'When the buyer answers that question, call send_whatsapp_bill with the exact words of the buyer. Say nothing about the bill until the result arrives.',
     `If its result is "sent", say, word for word: ${fixed('billSent')} Then thank the buyer and end the call politely.`,
     'If its result is "not_sent", thank the buyer and end the call politely.',
-    'If the result is "not_recorded", the date was not clear or not firm. Ask once more, politely, for one clear date.',
-    'If the buyer says the bill is paid, thank them and say that the owner will check.',
+    'If the result of record_promise is "not_recorded", the date was not clear or not firm. Ask once more, politely, for one clear date.',
+    'When the buyer answers anything about paying other than a date (already paid, will not pay, disputes the bill, call later, not the right person, or no clear date), '
+      + 'call record_outcome with the intent, the exact words of the buyer and the reason. Say nothing about it until the result arrives.',
+    `If the result of record_outcome is "recorded" and the intent is refused or dispute, say politely that ${ctx.owner.business} will be told, thank the buyer and end the call.`,
+    `If the result of record_outcome is "recorded" and the intent is paid, thank the buyer, say that ${ctx.owner.business} will check the bank and end the call.`,
+    'If the result of record_outcome is "recorded" and the intent is call_later, say that KaasuPesu will call back later, thank the buyer and end the call.',
+    `If the result of record_outcome is "recorded" and the intent is wrong_person, say that ${ctx.owner.business} will find the right person, thank the buyer and end the call.`,
+    'If the result of record_outcome is "recorded" and the intent is vague, ask once more, politely, for one clear date.',
     'Never threaten. Never say an amount, a date, a fee or a legal claim that is not in these instructions.',
     'If the buyer starts to speak, stop and listen.',
   ].join('\n');
@@ -68,7 +94,7 @@ export function sessionSetup(ctx) {
     config: {
       responseModalities: ['AUDIO'],
       systemInstruction: instructionFor(ctx, replies, state.language),
-      tools: [{ functionDeclarations: [RECORD_PROMISE, SEND_WHATSAPP_BILL] }],
+      tools: [{ functionDeclarations: [RECORD_PROMISE, SEND_WHATSAPP_BILL, RECORD_OUTCOME] }],
       inputAudioTranscription: {},
       outputAudioTranscription: {},
     },
@@ -91,11 +117,27 @@ function decideBill(state, call) {
   };
 }
 
+const cleaned = (text, max) => (typeof text === 'string' ? text.trim().slice(0, max) : '');
+
+// Any other answer is recorded under an intent from the list. The intent is the model's label; the quote is the words the
+// buyer said, never buyer_quote. Whether the answer is firm is for the page to decide.
+function decideOutcome(state, call) {
+  const { intent, reason } = call.args ?? {};
+  const recorded = OUTCOME_INTENTS.includes(intent);
+  const response = recorded ? { result: 'recorded', intent } : { result: 'not_recorded' };
+  return {
+    state: { ...state, heard: '', pending: null, handled: { ...state.handled, [call.id]: response } },
+    effects: [toolResponse(call, response), ...(recorded ? [{ type: 'outcome', billId: state.billId, intent,
+      reason: cleaned(reason, MAX_REASON_CHARS), quote: cleaned(state.heard, MAX_QUOTE_CHARS) }] : [])],
+  };
+}
+
 // The gate. The words the buyer said since the last tool result decide. A known call id answers as before.
 function decide(state, call, today) {
   const known = state.handled[call.id];
   if (known) return { state, effects: [toolResponse(call, known)] };
   if (call.name === SEND_WHATSAPP_BILL.name) return decideBill(state, call);
+  if (call.name === RECORD_OUTCOME.name) return decideOutcome(state, call);
   const reply = classifyReply(state.heard, today);
   const response = reply.intent === 'promised'
     ? { result: 'recorded', date: reply.date, say_date: dayMonth(reply.date) }

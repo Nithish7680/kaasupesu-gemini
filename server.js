@@ -46,6 +46,8 @@ const PUBLIC_HOSTS = (process.env.PUBLIC_HOST ?? '').split(',').map((host) => ho
 const TIMEOUT_MS = 20_000;
 const LIMITS = { json: 16 * 1024, audio: 5 * 1024 * 1024, text: 2000, speech: 1000, asked: 300, contacts: 50 };
 const JS = 'text/javascript; charset=utf-8';
+// What browsers record: WebM (Chrome, Firefox), MP4 or AAC (Safari), Ogg, WAV and MP3.
+const STT_TYPES = new Set(['audio/webm', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/wav', 'audio/x-wav', 'audio/mpeg']);
 const STATIC = new Map([
   ['/', ['public/index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['public/app.js', JS]],
@@ -164,7 +166,7 @@ async function handleStt(req, res) {
   const scribe = Boolean(ELEVENLABS_KEY && OPENAI_KEY);
   if (!scribe && !listenWithGemini) throw new HttpError(503, 'stt_not_configured');
   const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
-  if (!type.startsWith('audio/')) throw new HttpError(415, 'audio_required');
+  if (!STT_TYPES.has(type)) throw new HttpError(415, 'audio_required'); // recording formats only: junk never spends the cap
   const audio = await readBody(req, LIMITS.audio);
   if (!audio.length) throw new HttpError(400, 'empty_audio');
   if (!scribe) return sendJson(res, 200, await geminiTranscript(audio, type));

@@ -258,12 +258,12 @@ function resetMic() {
 
 // The loudest moment of the recording, so a silent one is never sent: Gemini made a sentence out of silence (6 Dec).
 function meterLevel(stream) {
-  const context = new AudioContext();
+  const context = new AudioContext(); context.resume().catch(() => {}); // Safari may start it suspended
   const analyser = context.createAnalyser();
   context.createMediaStreamSource(stream).connect(analyser);
   const samples = new Float32Array(analyser.fftSize);
   const timer = setInterval(() => {
-    analyser.getFloatTimeDomainData(samples);
+    if (context.state === 'running') analyser.getFloatTimeDomainData(samples); else mic.peak = Infinity; // unmeasurable: never refuse
     mic.peak = Math.max(mic.peak, Math.sqrt(samples.reduce((sum, s) => sum + s * s, 0) / samples.length));
   }, 50);
   return () => { clearInterval(timer); context.close(); };

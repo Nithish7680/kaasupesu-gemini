@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CONTACTS, OWNER, TODAY } from '../src/lines.js';
-import { startCall } from '../src/flows.js';
+import { startCall, summarizeCall } from '../src/flows.js';
 import { createRelay } from '../src/adapters/server/live-relay.js';
 import { billFromRequest } from '../src/adapters/server/live-tickets.js';
 import { applyLiveEvent, liveStats, liveStatus, startLiveCall } from '../src/application/live-turns.js';
@@ -22,6 +22,8 @@ const OPENING = [
 ];
 const START_MS = 1000; // performance.now() when the owner confirms the call
 const PROMISE = Object.freeze({ type: 'promise', billId: 'b-ramesh', date: '2026-11-30' });
+const REFUSAL = 'அதெல்லாம் கட்ட முடியாதுங்க';
+const OUTCOME = Object.freeze({ type: 'outcome', billId: 'b-ramesh', intent: 'refused', reason: 'Says he cannot pay', quote: REFUSAL });
 
 // What the browser receives: the relay with a fake socket and session, fed the recorded Gemini messages.
 async function wireEvents(messages) {
@@ -91,6 +93,16 @@ test('after a promise the call waits for the WhatsApp answer; the turn after it,
   const done = applyLiveEvent(sent, { type: 'turnComplete' }, START_MS + 9000);
   assert.equal(done.live.closing, true);
   assert.deepEqual(spoken(done).at(-1), ['agent', 'WhatsApp पर भेज दिया है। धन्यवाद।']);
+});
+
+test('a promise after a firm answer still waits for the WhatsApp answer before hanging up', () => {
+  const call = play(opened(), [
+    { type: 'heard', text: 'aprom call pannunga' }, { type: 'outcome', billId: 'b-ramesh', intent: 'call_later', reason: 'Busy now', quote: 'aprom call pannunga' },
+    { type: 'heard', text: 'sari, 30 tak kar denge' }, PROMISE,
+    { type: 'said', text: 'तो, 30 November। क्या मैं बिल और पेमेंट लिंक WhatsApp पर भेज दूँ?' }, { type: 'turnComplete' },
+  ], START_MS + 2000);
+  assert.equal(call.state.outcome, 'promised');
+  assert.equal(call.live.closing, false, 'the WhatsApp question is answered first');
 });
 
 test('a turn that ends with nothing said after the WhatsApp answer does not hang up, and another bill\'s event is ignored', () => {
@@ -200,6 +212,106 @@ test('the call it is given is never changed', () => {
   const call = deepFreeze(structuredClone(newCall()));
   assert.doesNotThrow(() => play(call, [{ type: 'ready' }, { type: 'said', text: 'x ' }, { type: 'interrupted' },
     { type: 'turnComplete' }, { type: 'heard', text: 'haan' }, { type: 'tool', name: 'record_promise', response: {} },
-    PROMISE, { type: 'said', text: 'ok' }, { type: 'turnComplete' }, { type: 'usage', usd: 0.01 },
+    PROMISE, OUTCOME, { type: 'said', text: 'ok' }, { type: 'turnComplete' }, { type: 'usage', usd: 0.01 },
     { type: 'latency', ms: 700 }, { type: 'error', message: 'x' }, { type: 'ended', reason: 'hangup' }]));
+});
+
+// --- Every answer of the buyer, not only a promise: the 'outcome' event of the server ----------------
+
+test('a refused outcome sets the outcome, the reason and the key moment, and the goodbye turn closes the call', () => {
+  const asked = play(opened(), [
+    { type: 'heard', text: REFUSAL },
+    { type: 'tool', name: 'record_outcome', response: { result: 'recorded', intent: 'refused' } },
+    OUTCOME,
+  ], START_MS + 2000);
+  const words = asked.turns.find((turn) => turn.who === 'buyer');
+  assert.equal(asked.state.outcome, 'refused');
+  assert.equal(asked.state.reason, 'Says he cannot pay');
+  assert.deepEqual(asked.state.keyMoment, { label: 'Refused', at: words.at });
+  assert.equal(asked.live.confirming, true, 'the next turn with words is the goodbye');
+  assert.equal(asked.live.closing, false, 'not before the goodbye');
+  assert.deepEqual(spoken(asked).at(-1), ['tool', 'record_outcome → recorded (refused)']);
+  const said = play(asked, [{ type: 'said', text: 'ठीक है, मैं बता दूँगा। धन्यवाद।' }], START_MS + 6000);
+  assert.equal(said.live.closing, false, 'not while KaasuPesu still speaks');
+  assert.equal(applyLiveEvent(said, { type: 'turnComplete' }, START_MS + 9000).live.closing, true);
+});
+
+test('the key moment of an outcome is the last words of the buyer, and the clock when the buyer said nothing', () => {
+  const none = applyLiveEvent(opened(), OUTCOME, START_MS + 9000);
+  assert.deepEqual(none.state.keyMoment, { label: 'Refused', at: 8 }, 'the call opened at 2 s, the event came at 10 s');
+  const spokenTwice = play(opened(), [{ type: 'heard', text: 'ek minute' }, { type: 'said', text: 'ji' }, { type: 'turnComplete' },
+    { type: 'heard', text: REFUSAL }, OUTCOME], START_MS + 2000);
+  assert.equal(spokenTwice.state.keyMoment.at, spokenTwice.turns.findLast((turn) => turn.who === 'buyer').at);
+});
+
+test('every intent of the outcome list is read, with its label', () => {
+  const labels = { paid: 'Says paid', refused: 'Refused', dispute: 'Dispute', call_later: 'Call later', wrong_person: 'Wrong person',
+    vague: 'No date given' };
+  for (const [intent, label] of Object.entries(labels)) {
+    const call = applyLiveEvent(opened(), { ...OUTCOME, intent }, START_MS + 9000);
+    assert.equal(call.state.outcome, intent);
+    assert.equal(call.state.keyMoment.label, label, intent);
+    assert.equal(call.live.confirming, intent !== 'vague', `${intent}: only a firm answer starts the goodbye`);
+  }
+});
+
+test('a vague outcome never replaces a firm one, and a firm outcome replaces anything', () => {
+  const promised = play(opened(), [{ type: 'heard', text: '30 tak' }, PROMISE], START_MS + 2000);
+  const vague = applyLiveEvent(promised, { ...OUTCOME, intent: 'vague' }, START_MS + 9000);
+  assert.equal(vague, promised, 'nothing changes, so the page does not redraw');
+  assert.equal(vague.state.outcome, 'promised');
+  const refused = applyLiveEvent(promised, OUTCOME, START_MS + 9000);
+  assert.equal(refused.state.outcome, 'refused', 'the last firm answer wins');
+  assert.equal(refused.state.reason, 'Says he cannot pay');
+  const paid = applyLiveEvent(refused, { ...OUTCOME, intent: 'paid', reason: 'Paid last week' }, START_MS + 10_000);
+  assert.deepEqual([paid.state.outcome, paid.state.reason], ['paid', 'Paid last week']);
+  assert.equal(applyLiveEvent(paid, { ...OUTCOME, intent: 'vague' }, START_MS + 11_000), paid);
+  const again = play(opened(), [{ ...OUTCOME, intent: 'vague', reason: 'No date' }, PROMISE], START_MS + 2000);
+  assert.equal(again.state.outcome, 'promised', 'a promise replaces a vague answer');
+  assert.equal(applyLiveEvent(applyLiveEvent(opened(), { ...OUTCOME, intent: 'vague' }, START_MS + 9000),
+    { ...OUTCOME, intent: 'vague', reason: 'later' }, START_MS + 10_000).state.reason, 'later');
+});
+
+test('an outcome for another bill, or with an intent outside the list, changes nothing', () => {
+  const call = play(opened(), [{ type: 'heard', text: REFUSAL }], START_MS + 2000);
+  assert.equal(applyLiveEvent(call, { ...OUTCOME, billId: 'b-other' }, START_MS + 9000), call);
+  for (const intent of ['promised', 'unclear', 'bogus', '', undefined, 7]) {
+    assert.equal(applyLiveEvent(call, { ...OUTCOME, intent }, START_MS + 9000), call, String(intent));
+  }
+  assert.equal(applyLiveEvent(call, { type: 'outcome', intent: 'refused' }, START_MS + 9000), call, 'no bill id');
+});
+
+test('the reason is the model\'s reason cut to 120 characters, or the words of the buyer when the model gave none', () => {
+  const call = opened();
+  const long = applyLiveEvent(call, { ...OUTCOME, reason: `  ${'x'.repeat(200)}  ` }, START_MS + 9000);
+  assert.equal(long.state.reason, 'x'.repeat(120));
+  const fallback = applyLiveEvent(call, { ...OUTCOME, reason: '' }, START_MS + 9000);
+  assert.equal(fallback.state.reason, REFUSAL);
+  assert.equal(applyLiveEvent(call, { ...OUTCOME, reason: 7, quote: undefined }, START_MS + 9000).state.reason, '');
+});
+
+test('a refused call ends with a summary for the owner: the refused intent, the voice note and the key moment', () => {
+  const call = play(opened(), [{ type: 'heard', text: REFUSAL }, OUTCOME, { type: 'said', text: 'धन्यवाद।' },
+    { type: 'turnComplete' }, { type: 'ended', reason: 'hangup' }], START_MS + 2000);
+  assert.equal(call.state.ended, true);
+  const words = call.turns.find((turn) => turn.who === 'buyer');
+  const summary = summarizeCall(call.state, CTX);
+  assert.equal(summary.intent, 'refused');
+  assert.equal(summary.detail, 'Says he cannot pay');
+  assert.deepEqual(summary.keyMoment, { label: 'Refused', at: words.at });
+  assert.match(summary.voiceNote.text, /pay panna maatennu .*"Says he cannot pay"/);
+  assert.notEqual(summary.intent, 'unclear');
+});
+
+test('through the relay: Gemini calls record_outcome and the page gets the tool note and the outcome', async () => {
+  const sent = await wireEvents([
+    ...OPENING,
+    { serverContent: { inputTranscription: { text: REFUSAL } } },
+    { toolCall: { functionCalls: [{ id: 'o1', name: 'record_outcome',
+      args: { intent: 'refused', buyer_quote: 'a paraphrase', reason: 'Says he cannot pay' } }] } },
+  ]);
+  assert.deepEqual(sent.filter((event) => event.type === 'outcome'), [OUTCOME]);
+  const call = play(newCall(), sent.filter((event) => event.type !== 'audio'));
+  assert.deepEqual(spoken(call).map(([, text]) => text), [REFUSAL, 'record_outcome → recorded (refused)']);
+  assert.equal(call.state.outcome, 'refused');
 });

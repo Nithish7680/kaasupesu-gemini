@@ -152,6 +152,15 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-06 (fix 2, every buyer answer gets an intent; the owner's "go ahead with fix 2", built by the ecc:tdd-guide
+  agent test-first and reviewed by the ecc:code-reviewer agent): a third Live tool, `record_outcome` (paid, refused, dispute,
+  call_later, wrong_person, vague), stored with the buyer's own transcribed words; the intent "refused" end to end (summary,
+  voice note, next step, Bills "Refused"); the last firm answer wins, vague never overrides. From the review: the loudness
+  meter resumes its context and never refuses a recording it cannot measure (Safari), `/api/stt` takes recording formats
+  only, and a promise after a firm answer still waits for the WhatsApp answer (tests first). `npm test` 269/269, arch 0,
+  secrets 0, keyless browser check 4/4. One real Gemini Live call in Tamil to Priya, the buyer saying "அதெல்லாம் கட்ட
+  முடியாதுங்க": 6/6 (record_outcome refused, Gemini's goodbye and hang-up, no promise or bill, summary and Bills Refused).
+
 - 2026-12-06 (fix 1, Gemini reads the owner's note; the owner's "yes go ahead with fix 1"): the owner's rehearsal
   ("nithish call பண்ணனும் … number … டிசம்பர் 7 குள்ள 15 லாக்", "Nithish from Santhanayagi Rice Mill") got "Yaarukku call
   pannanum?" three times. Tests first and red each time (including Gemini refusing an empty string in a schema enum, 400,

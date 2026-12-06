@@ -55,7 +55,7 @@ export const SAMPLE_YES_NO = Object.freeze({ hi: ['haan, bhej do', 'nahi'], ta: 
 
 export const INTENT_LABELS = Object.freeze({
   promised: 'Promised', vague: 'No date given', paid: 'Says paid', dispute: 'Dispute',
-  call_later: 'Call later', wrong_person: 'Wrong person', unclear: 'Unclear',
+  call_later: 'Call later', wrong_person: 'Wrong person', refused: 'Refused', unclear: 'Unclear',
 });
 
 // --- Formatting -----------------------------------------------------------------------------------
@@ -202,6 +202,9 @@ const VOICE_NOTES = {
     `${v.ref} ${v.when || 'அப்புறம்'} கால் பண்ண ${said[1]}. அப்போ கால் பண்றேன்.`),
   wrong_person: (v, said) => ownerLine('voiceNote', `${v.ref} accounts paakaradhu illa-nu ${said[0]}. Sariyaana aal yaarunu kettirukken.`,
     `${v.ref} அக்கவுண்ட்ஸ் பாக்கறது இல்லன்னு ${said[1]}. சரியான ஆள் யாருன்னு கேட்டிருக்கேன்.`),
+  refused: (v, said) => ownerLine('voiceNote',
+    `${v.ref} pay panna maatennu ${said[0]}${v.reason ? `: "${v.reason}"` : ''}. Neenga mudivu pannunga.`,
+    `${v.ref} பே பண்ண மாட்டேன்னு ${said[1]}${v.reason ? `: "${v.reason}"` : ''}. நீங்க முடிவு பண்ணுங்க.`),
   unclear: (v) => ownerLine('voiceNote', `${v.ref} kitta sariya pesa mudiyala. Aprom thirumba call pannren.`,
     `${v.ref} கிட்ட சரியா பேச முடியல. அப்புறம் திரும்ப கால் பண்றேன்.`),
 };
@@ -240,6 +243,7 @@ const NEXT_STEPS = {
   dispute: (v) => `Neenga ${v.ref} kitta pesunga.`,
   call_later: (v) => `${v.when ? capitalise(v.when) : 'Aprom'} thirumba call.`,
   wrong_person: () => 'Sariyaana aal kidaichadhum thirumba call.',
+  refused: (v) => `Neenga ${v.ref} kitta pesi mudivu pannunga.`,
   unclear: () => 'Aprom thirumba call.',
 };
 export const ownerNextStep = (outcome, v) => NEXT_STEPS[outcome](v);

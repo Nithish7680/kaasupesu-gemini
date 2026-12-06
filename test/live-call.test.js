@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { BILLS, CONTACTS, OWNER, TODAY, buyerLine } from '../src/lines.js';
 import { startCall } from '../src/flows.js';
-import { LIVE_MODEL, sessionSetup, initialLiveState, onGeminiMessage, costOf } from '../src/application/live-call.js';
+import { LIVE_MODEL, sessionSetup, initialLiveState, onGeminiMessage, resolvePending, costOf } from '../src/application/live-call.js';
 
 const RECORDED = new URL('../spikes/spike1/recorded/', import.meta.url);
 const recordings = readdirSync(RECORDED).filter((file) => file.endsWith('.json')).sort()
@@ -25,15 +25,44 @@ const heard = (text) => ({ serverContent: { inputTranscription: { text } } });
 const toolCall = (id, quote = '30 tareekh tak kar denge') => ({
   toolCall: { functionCalls: [{ id, name: 'record_promise', args: { buyer_quote: quote } }] },
 });
+const outcomeCall = (id, args) => ({
+  toolCall: { functionCalls: [{ id, name: 'record_outcome', args: { buyer_quote: 'the model\'s paraphrase', reason: 'Says he cannot pay', ...args } }] },
+});
 
-test('the session asks for audio, both transcripts and two BLOCKING tools: the promise and the WhatsApp bill', () => {
+test('the session asks for audio, both transcripts and three BLOCKING tools: the promise, the WhatsApp bill and the outcome', () => {
   const setup = sessionSetup(ctx(RAMESH_BILL));
   assert.equal(setup.model, LIVE_MODEL);
   assert.deepEqual(setup.config.responseModalities, ['AUDIO']);
   assert.ok(setup.config.inputAudioTranscription && setup.config.outputAudioTranscription);
   const tools = setup.config.tools[0].functionDeclarations;
-  assert.deepEqual(tools.map((tool) => tool.name), ['record_promise', 'send_whatsapp_bill']);
+  assert.deepEqual(tools.map((tool) => tool.name), ['record_promise', 'send_whatsapp_bill', 'record_outcome']);
   for (const tool of tools) assert.equal(tool.behavior, 'BLOCKING', tool.name);
+});
+
+test('record_outcome takes the intent from a fixed list, the exact words of the buyer and a reason', () => {
+  const [, , outcome] = sessionSetup(ctx(RAMESH_BILL)).config.tools[0].functionDeclarations;
+  assert.equal(outcome.parameters.type, 'OBJECT');
+  assert.deepEqual(outcome.parameters.properties.intent.enum, ['paid', 'refused', 'dispute', 'call_later', 'wrong_person', 'vague']);
+  for (const name of ['intent', 'buyer_quote', 'reason']) assert.equal(outcome.parameters.properties[name].type, 'STRING', name);
+  assert.deepEqual(outcome.parameters.required, ['intent', 'buyer_quote', 'reason']);
+});
+
+test('the instructions send each answer that is not a date to record_outcome, and say what to do for each intent', () => {
+  const text = sessionSetup(ctx(RAMESH_BILL)).config.systemInstruction;
+  assert.match(text, /anything about paying other than a date.*call record_outcome with the intent, the exact words of the buyer and the reason\. Say nothing about it until the result arrives/);
+  assert.match(text, /intent is refused or dispute.*Lakshmi Fabrics will be told.*thank the buyer.*end the call/);
+  assert.match(text, /intent is paid.*thank the buyer.*check the bank.*end the call/);
+  assert.match(text, /intent is call_later.*call back later.*thank the buyer.*end the call/);
+  assert.match(text, /intent is wrong_person.*find the right person.*thank the buyer.*end the call/);
+  assert.match(text, /intent is vague.*once more.*one clear date/);
+});
+
+test('each result line names its tool, so a recorded outcome never starts the WhatsApp offer', () => {
+  const text = sessionSetup(ctx(RAMESH_BILL)).config.systemInstruction;
+  assert.match(text, /result of record_promise is "recorded", repeat the date/);
+  assert.match(text, /result of record_promise is "not_recorded"/);
+  assert.doesNotMatch(text, /If the result is "/, 'no result line may leave its tool unnamed');
+  assert.doesNotMatch(text, /bill is paid, thank them/, 'the old paid line is replaced by the paid intent');
 });
 
 test('after a recorded promise, the instructions offer the WhatsApp bill in the buyer\'s language, word for word', () => {
@@ -123,4 +152,74 @@ test('audio passes through, and usage gives a cost at list price', () => {
   const usage = { promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 1e6 }],
     responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 1e6 }] };
   assert.equal(costOf(usage), 15);
+});
+
+const REFUSAL = 'அதெல்லாம் கட்ட முடியாதுங்க';
+
+test('record_outcome records the intent with the words the buyer said, never the buyer_quote of the model', () => {
+  const { effects, state } = replay([heard(REFUSAL), outcomeCall('o1', { intent: 'refused' })]);
+  assert.deepEqual(ofType(effects, 'toolResponse')[0].response, { result: 'recorded', intent: 'refused' });
+  assert.deepEqual(ofType(effects, 'outcome'),
+    [{ type: 'outcome', billId: 'b-test', intent: 'refused', reason: 'Says he cannot pay', quote: REFUSAL }]);
+  assert.equal(state.heard, '', 'the words are used once');
+});
+
+test('every intent in the list is recorded', () => {
+  for (const intent of ['paid', 'refused', 'dispute', 'call_later', 'wrong_person', 'vague']) {
+    const { effects } = replay([heard('some words'), outcomeCall('o1', { intent })]);
+    assert.equal(ofType(effects, 'toolResponse')[0].response.result, 'recorded', intent);
+    assert.equal(ofType(effects, 'outcome')[0].intent, intent);
+  }
+});
+
+test('an intent outside the list, including promised, is not recorded and has no effect', () => {
+  for (const intent of ['promised', 'unclear', 'bogus', '', undefined, 7, null]) {
+    const { effects, state } = replay([heard(REFUSAL), outcomeCall('o1', { intent })]);
+    assert.deepEqual(ofType(effects, 'toolResponse')[0].response, { result: 'not_recorded' }, String(intent));
+    assert.deepEqual(ofType(effects, 'outcome'), [], String(intent));
+    assert.equal(state.heard, '');
+  }
+});
+
+test('the reason is cleaned and the quote is cut: trimmed, at most 120 and 200 characters', () => {
+  const long = 'x'.repeat(300);
+  const { effects } = replay([heard(`  ${long}  `), outcomeCall('o1', { intent: 'dispute', reason: `  ${long}  ` })]);
+  const [outcome] = ofType(effects, 'outcome');
+  assert.equal(outcome.reason, 'x'.repeat(120));
+  assert.equal(outcome.quote, 'x'.repeat(200));
+  const bad = replay([heard('haan'), outcomeCall('o2', { intent: 'paid', reason: { not: 'text' } })]);
+  assert.equal(ofType(bad.effects, 'outcome')[0].reason, '');
+  const trimmed = replay([heard('haan'), outcomeCall('o3', { intent: 'paid', reason: '  Paid last week \n' })]);
+  assert.equal(ofType(trimmed.effects, 'outcome')[0].reason, 'Paid last week');
+});
+
+test('the same record_outcome call id never records twice', () => {
+  const { effects } = replay([heard(REFUSAL), outcomeCall('o1', { intent: 'refused' }), outcomeCall('o1', { intent: 'refused' })]);
+  const responses = ofType(effects, 'toolResponse');
+  assert.equal(responses.length, 2);
+  assert.deepEqual(responses[0].response, responses[1].response);
+  assert.equal(ofType(effects, 'outcome').length, 1);
+});
+
+test('a record_outcome call that arrives before its transcript waits for it', () => {
+  const early = replay([outcomeCall('o2', { intent: 'refused' })]);
+  assert.deepEqual(ofType(early.effects, 'toolResponse'), []);
+  assert.equal(early.state.pending.id, 'o2');
+  const { effects } = replay([outcomeCall('o2', { intent: 'refused' }), heard(REFUSAL)]);
+  assert.equal(ofType(effects, 'toolResponse')[0].response.result, 'recorded');
+  assert.equal(ofType(effects, 'outcome')[0].quote, REFUSAL);
+});
+
+test('a waiting record_outcome that the relay resolves after its wait is decided on the words heard by then', () => {
+  const waiting = replay([outcomeCall('o2', { intent: 'refused' })]).state;
+  const { effects, state } = resolvePending(waiting, TODAY);
+  assert.equal(ofType(effects, 'toolResponse')[0].response.result, 'recorded');
+  assert.equal(ofType(effects, 'outcome')[0].quote, '', 'nothing was heard in time: the quote is empty');
+  assert.equal(state.pending, null);
+});
+
+test('a promise still goes through record_promise only: record_outcome never records one', () => {
+  const { effects } = replay([heard('30 tareekh tak kar denge'), outcomeCall('o1', { intent: 'promised' })]);
+  assert.deepEqual(ofType(effects, 'promise'), []);
+  assert.deepEqual(ofType(effects, 'outcome'), []);
 });

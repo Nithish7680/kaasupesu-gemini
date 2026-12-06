@@ -107,6 +107,7 @@ test('Gemini listening needs its own switch and a project, and bad audio or a sp
   const post = (type, body) => fetch('http://127.0.0.1:8804/api/stt', { method: 'POST', headers: { 'Content-Type': type }, body });
   assert.equal((await post('application/json', '{}')).status, 415);
   assert.equal((await post('audio/webm', '')).status, 400);
+  assert.equal((await post('audio/x-junk', 'a recording')).status, 415, 'only recording formats spend the cap');
   const spent = await post('audio/webm', 'a recording');
   assert.equal(spent.status, 429); // the daily cap is spent: refused before Google is asked
   assert.deepEqual(await spent.json(), { error: 'daily_limit' });

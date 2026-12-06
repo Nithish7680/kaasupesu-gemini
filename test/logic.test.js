@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { TODAY, OWNER, CONTACTS, BILLS, SAMPLE_REPLIES } from '../src/lines.js';
+import { TODAY, OWNER, CONTACTS, BILLS, SAMPLE_REPLIES, INTENT_LABELS } from '../src/lines.js';
 import {
-  parseAmount, soundAlike, findDate, extractOwnerNote, classifyConfirm, classifyReply, findLanguage,
+  INTENTS, parseAmount, soundAlike, findDate, extractOwnerNote, classifyConfirm, classifyReply, findLanguage,
 } from '../src/parse.js';
 import {
   initialOwnerState, ownerStep, startCall, callStep, summarizeCall,
@@ -374,6 +374,64 @@ test('a dispute is acknowledged, logged and never argued', () => {
   assert.deepEqual(glosses(out[1]), ["I'll tell Lakshmi Fabrics.", 'Thank you, Ramesh ji.']);
   assert.equal(state.outcome, 'dispute');
   assert.equal(state.reason, 'maal mein defect tha');
+});
+
+// A refused answer comes from the live call: the server's gate records it and the page keeps the state.
+const refusedState = (ctx, extra = {}) => ({
+  ...startCall(ctx).state, phase: 'ended', ended: true, outcome: 'refused', reason: 'Says he cannot pay',
+  keyMoment: { label: 'Refused', at: 7 }, ...extra,
+});
+
+test('a refused call is summarised with its own intent, detail, next step and voice note', () => {
+  const ctx = { bill: rameshBill, contact: contact('ramesh'), owner: OWNER, today: TODAY };
+  const summary = summarizeCall(refusedState(ctx), ctx);
+  assert.equal(INTENTS.includes('refused'), true);
+  assert.equal(INTENT_LABELS.refused, 'Refused');
+  assert.deepEqual({ intent: summary.intent, detail: summary.detail, keyMoment: summary.keyMoment },
+    { intent: 'refused', detail: 'Says he cannot pay', keyMoment: { label: 'Refused', at: 7 } });
+  assert.equal(summary.nextStep, 'Neenga Ramesh sir kitta pesi mudivu pannunga.');
+  assert.equal(summary.voiceNote.text, 'Ramesh sir pay panna maatennu sonnaru: "Says he cannot pay". Neenga mudivu pannunga.');
+  assert.match(summary.voiceNote.speak.text, /சொன்னாரு/);
+  assert.match(summary.voiceNote.speak.text, /நீங்க முடிவு பண்ணுங்க/);
+});
+
+test('a refused call with no reason leaves the quote out of the voice note', () => {
+  const ctx = { bill: rameshBill, contact: contact('ramesh'), owner: OWNER, today: TODAY };
+  const summary = summarizeCall(refusedState(ctx, { reason: '' }), ctx);
+  assert.equal(summary.voiceNote.text, 'Ramesh sir pay panna maatennu sonnaru. Neenga mudivu pannunga.');
+  assert.equal(summary.detail, '');
+});
+
+test('a paid or call-later answer from the live call shows its reason when there is no reference or time', () => {
+  const ctx = { bill: rameshBill, contact: contact('ramesh'), owner: OWNER, today: TODAY };
+  const paid = summarizeCall(refusedState(ctx, { outcome: 'paid', reason: 'Paid last week' }), ctx);
+  assert.equal(paid.detail, 'Paid last week');
+  const later = summarizeCall(refusedState(ctx, { outcome: 'call_later', reason: 'In a meeting' }), ctx);
+  assert.equal(later.detail, 'In a meeting');
+  const scripted = summarizeCall(refusedState(ctx, { outcome: 'paid', reference: 'UTR 4521' }), ctx);
+  assert.equal(scripted.detail, 'UTR 4521', 'the scripted call keeps its reference');
+});
+
+test('a refused bill is marked on a copy, stays refused, and shows "Refused" after Paid and Disputed', () => {
+  const ctx = { bill: rameshBill, contact: contact('ramesh'), owner: OWNER, today: TODAY };
+  const updated = applyCallOutcome(rameshBill, refusedState(ctx), { time: '20 Nov, 3:42 pm' });
+  assert.equal(updated.refused, true);
+  assert.equal(rameshBill.refused, undefined, 'the original is never changed');
+  assert.equal(billStatus(updated, TODAY), 'Refused');
+  const kept = applyCallOutcome(updated, { ...refusedState(ctx), outcome: 'vague' }, { time: '20 Nov, 4:00 pm' });
+  assert.equal(kept.refused, true, 'a later call does not clear it');
+  assert.equal(applyCallOutcome(rameshBill, { ...refusedState(ctx), outcome: 'promised', promisedDate: '2026-11-30' }, {}).refused, false);
+  assert.equal(billStatus({ ...updated, paid: true }, TODAY), 'Paid');
+  assert.equal(billStatus({ ...updated, disputed: true }, TODAY), 'Disputed');
+  assert.equal(billStatus({ ...updated, promisedDate: '2026-11-30' }, TODAY), 'Refused', 'a refusal beats an older promise');
+});
+
+test('a model label of refused on the scripted call ends it as refused, never as unclear', () => {
+  const refused = { intent: 'refused', dateText: '', reason: '', tone: 'annoyed' };
+  const { state, out } = runCall(rameshBill, contact('ramesh'), [reply('main nahi dunga', 9, refused)]);
+  assert.deepEqual(glosses(out[1]), ["I'll tell Lakshmi Fabrics.", 'Thank you, Ramesh ji.']);
+  assert.deepEqual({ outcome: state.outcome, reason: state.reason, ended: state.ended, label: state.keyMoment.label },
+    { outcome: 'refused', reason: 'main nahi dunga', ended: true, label: 'Refused' });
 });
 
 test('call later asks when, and books it', () => {

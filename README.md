@@ -15,7 +15,7 @@ phone line yet**: the buyer speaks into the browser's microphone, and nothing is
 |---|---|---|
 | Voice | The buyer speaks, in one language or a mix. Gemini hears the audio itself | `gemini-3.8-live`, native audio in and out |
 | Understanding | Gemini transcribes the buyer's words; the code reads that transcript | [src/application/live-call.js](src/application/live-call.js) |
-| Gemini reasoning | Gemini decides when the buyer has named a date and calls the tool `record_promise` | the Live session's one tool |
+| Gemini reasoning | Gemini decides what each answer means and calls one of three tools: `record_promise` (a date), `send_whatsapp_bill` (the answer to the WhatsApp offer) or `record_outcome` (paid, refused, dispute, call later, wrong person, vague) | the Live session's tools |
 | Action | The rules gate checks the buyer's own words, then the bill becomes **Promised** | [src/parse.js](src/parse.js), [src/flows.js](src/flows.js) |
 | Measured outcome | The screen shows the reply gap of every turn; after the call it shows the Gemini audio cost | [src/application/live-turns.js](src/application/live-turns.js) |
 
@@ -46,6 +46,8 @@ browser: mic 16 kHz in, voice 24 kHz out  <-- /live WebSocket -->  Node relay  <
 
 A model could invent an amount, a date or a legal threat on a call about money, so the model never has the last word.
 
+- **The gates.** The arguments of every tool hold the model's paraphrase, so they are never trusted: a promise and the
+  WhatsApp yes are decided by the rules on the buyer's own transcribed words, and an outcome is stored with those words.
 - **The promise gate.** The arguments of `record_promise` are the model's paraphrase, so they are never trusted.
   The gate reads the buyer's own words, as Gemini transcribed them, and resolves the date itself. A hedge ("shayad
   30 tak", "maybe by the 30th") or a negation ("not by the 30th") is not recorded, whatever the model called.
