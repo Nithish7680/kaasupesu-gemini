@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { BILLS, CONTACTS, OWNER, TODAY } from '../src/lines.js';
+import { BILLS, CONTACTS, OWNER, TODAY, buyerLine } from '../src/lines.js';
 import { startCall } from '../src/flows.js';
 import { LIVE_MODEL, sessionSetup, initialLiveState, onGeminiMessage, costOf } from '../src/application/live-call.js';
 
@@ -26,14 +26,41 @@ const toolCall = (id, quote = '30 tareekh tak kar denge') => ({
   toolCall: { functionCalls: [{ id, name: 'record_promise', args: { buyer_quote: quote } }] },
 });
 
-test('the session asks for audio, both transcripts and one BLOCKING tool', () => {
+test('the session asks for audio, both transcripts and two BLOCKING tools: the promise and the WhatsApp bill', () => {
   const setup = sessionSetup(ctx(RAMESH_BILL));
   assert.equal(setup.model, LIVE_MODEL);
   assert.deepEqual(setup.config.responseModalities, ['AUDIO']);
   assert.ok(setup.config.inputAudioTranscription && setup.config.outputAudioTranscription);
-  const [tool] = setup.config.tools[0].functionDeclarations;
-  assert.equal(tool.name, 'record_promise');
-  assert.equal(tool.behavior, 'BLOCKING');
+  const tools = setup.config.tools[0].functionDeclarations;
+  assert.deepEqual(tools.map((tool) => tool.name), ['record_promise', 'send_whatsapp_bill']);
+  for (const tool of tools) assert.equal(tool.behavior, 'BLOCKING', tool.name);
+});
+
+test('after a recorded promise, the instructions offer the WhatsApp bill in the buyer\'s language, word for word', () => {
+  const lineText = (line) => line.speak?.text ?? line.text;
+  for (const bill of [RAMESH_BILL, seedBill('priya')]) {
+    const setup = sessionSetup(ctx(bill));
+    const text = setup.config.systemInstruction;
+    assert.ok(text.includes(lineText(buyerLine('offerBill', setup.language, {}))), setup.language);
+    assert.ok(text.includes(lineText(buyerLine('billSent', setup.language, {}))), setup.language);
+    assert.match(text, /send_whatsapp_bill/);
+  }
+});
+
+test('the WhatsApp bill goes only on the buyer\'s own yes, and only after a recorded promise', () => {
+  const billCall = (id, quote = 'haan bhej do') => ({
+    toolCall: { functionCalls: [{ id, name: 'send_whatsapp_bill', args: { buyer_quote: quote } }] },
+  });
+  const promised = [heard('30 tareekh tak kar denge'), toolCall('p1')];
+  const yes = replay([...promised, heard('हाँ, भेज दो'), billCall('b1')]);
+  assert.equal(ofType(yes.effects, 'toolResponse')[1].response.result, 'sent');
+  assert.deepEqual(ofType(yes.effects, 'billSent'), [{ type: 'billSent', billId: 'b-test' }]);
+  const no = replay([...promised, heard('nahi, mat bhejo'), billCall('b1')]); // the model's quote says yes; the buyer said no
+  assert.equal(ofType(no.effects, 'toolResponse')[1].response.result, 'not_sent');
+  assert.deepEqual(ofType(no.effects, 'billSent'), []);
+  const early = replay([heard('haan bhej do'), billCall('b1')]);
+  assert.equal(ofType(early.effects, 'toolResponse')[0].response.result, 'not_sent', 'no promise, no bill');
+  assert.deepEqual(ofType(early.effects, 'billSent'), []);
 });
 
 test('the instructions carry the fixed opening lines and the bill facts, in the language of the buyer', () => {

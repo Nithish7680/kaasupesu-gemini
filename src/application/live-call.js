@@ -2,8 +2,8 @@
 // The model hears and speaks. The code decides: a promise counts only when the rules gate reads it in the words the
 // buyer said, as Gemini transcribed them. The paraphrase the model sends (buyer_quote) is never trusted.
 import { startCall } from '../flows.js';
-import { classifyReply } from '../parse.js';
-import { dayMonth, rupees } from '../lines.js';
+import { classifyConfirm, classifyReply } from '../parse.js';
+import { buyerLine, dayMonth, rupees } from '../lines.js';
 
 export const LIVE_MODEL = 'gemini-3.8-live';
 // USD for 1M audio tokens at list price (docs/STACK.md, "Cost"). The real cost comes from the Billing cost table.
@@ -23,12 +23,23 @@ export const RECORD_PROMISE = Object.freeze({
   },
 });
 
+// After a recorded promise, KaasuPesu offers the bill on WhatsApp; the bill goes only on the buyer's own yes.
+export const SEND_WHATSAPP_BILL = Object.freeze({
+  name: 'send_whatsapp_bill',
+  description: 'Send the bill and payment link on WhatsApp. Call it when the buyer answers the WhatsApp offer, yes or no. '
+    + 'Pass the exact words of the buyer. Say nothing about the bill until the result arrives.',
+  behavior: 'BLOCKING',
+  parameters: RECORD_PROMISE.parameters,
+});
+const TOOL_NAMES = new Set([RECORD_PROMISE.name, SEND_WHATSAPP_BILL.name]);
+
 const lineText = (line) => line.speak?.text ?? line.text;
 
 // Built only from the bill, the contact, the owner and the fixed lines: never from text that a browser sends.
 function instructionFor(ctx, opening, language) {
   const name = LANGUAGE_NAMES[language] ?? LANGUAGE_NAMES.en;
   const buyer = ctx.contact.callName ?? ctx.contact.name;
+  const fixed = (key) => lineText(buyerLine(key, language, {}));
   return [
     `You are KaasuPesu, a polite automated assistant. You call a buyer about one unpaid bill for ${ctx.owner.business}, ${ctx.owner.city}.`,
     `Speak only ${name}, in short sentences. The buyer can mix languages. Answer in ${name}.`,
@@ -37,7 +48,10 @@ function instructionFor(ctx, opening, language) {
     `Facts: the buyer is ${buyer} of ${ctx.contact.business}. The bill is ₹${rupees(ctx.bill.amount)}, dated ${dayMonth(ctx.bill.billDate)}.`,
     'Your goal is one date by which the buyer will pay.',
     'When the buyer names a date, call record_promise with the exact words of the buyer. Say nothing about the promise until the result arrives.',
-    'If the result is "recorded", repeat the date, thank the buyer and end the call politely.',
+    `If the result is "recorded", repeat the date, then ask, word for word: ${fixed('offerBill')}`,
+    'When the buyer answers that question, call send_whatsapp_bill with the exact words of the buyer. Say nothing about the bill until the result arrives.',
+    `If its result is "sent", say, word for word: ${fixed('billSent')} Then thank the buyer and end the call politely.`,
+    'If its result is "not_sent", thank the buyer and end the call politely.',
     'If the result is "not_recorded", the date was not clear or not firm. Ask once more, politely, for one clear date.',
     'If the buyer says the bill is paid, thank them and say that the owner will check.',
     'Never threaten. Never say an amount, a date, a fee or a legal claim that is not in these instructions.',
@@ -54,7 +68,7 @@ export function sessionSetup(ctx) {
     config: {
       responseModalities: ['AUDIO'],
       systemInstruction: instructionFor(ctx, replies, state.language),
-      tools: [{ functionDeclarations: [RECORD_PROMISE] }],
+      tools: [{ functionDeclarations: [RECORD_PROMISE, SEND_WHATSAPP_BILL] }],
       inputAudioTranscription: {},
       outputAudioTranscription: {},
     },
@@ -67,10 +81,21 @@ export const initialLiveState = ({ billId }) => ({ billId, heard: '', handled: {
 
 const toolResponse = (call, response) => ({ type: 'toolResponse', id: call.id, name: call.name, response });
 
+// The bill goes only after a recorded promise, on a yes in the buyer's own words, and only once.
+function decideBill(state, call) {
+  const sent = Boolean(state.promise) && classifyConfirm(state.heard) === 'yes';
+  const response = { result: sent ? 'sent' : 'not_sent' };
+  return {
+    state: { ...state, heard: '', pending: null, handled: { ...state.handled, [call.id]: response }, billSent: state.billSent || sent },
+    effects: [toolResponse(call, response), ...(sent && !state.billSent ? [{ type: 'billSent', billId: state.billId }] : [])],
+  };
+}
+
 // The gate. The words the buyer said since the last tool result decide. A known call id answers as before.
 function decide(state, call, today) {
   const known = state.handled[call.id];
   if (known) return { state, effects: [toolResponse(call, known)] };
+  if (call.name === SEND_WHATSAPP_BILL.name) return decideBill(state, call);
   const reply = classifyReply(state.heard, today);
   const response = reply.intent === 'promised'
     ? { result: 'recorded', date: reply.date, say_date: dayMonth(reply.date) }
@@ -90,7 +115,7 @@ export function resolvePending(state, today) {
 
 // A tool call that arrives before the transcript of the buyer waits for it (the relay limits the wait).
 function onToolCall(state, call, today) {
-  if (call.name !== RECORD_PROMISE.name) return { state, effects: [toolResponse(call, { result: 'unknown_tool' })] };
+  if (!TOOL_NAMES.has(call.name)) return { state, effects: [toolResponse(call, { result: 'unknown_tool' })] };
   if (state.handled[call.id] || state.heard.trim()) return decide(state, call, today);
   return { state: { ...state, pending: call }, effects: [] };
 }

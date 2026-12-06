@@ -60,6 +60,7 @@ let app = {
 };
 
 function update(patch) {
+  if (patch.call?.state.billSent && !app.call?.state.billSent) notifyWhatsApp(billById(patch.call.billId), patch.call.state); // simulated or live call
   app = { ...app, ...patch };
   render();
 }
@@ -512,7 +513,6 @@ function applyCall(input) {
   const at = elapsed(call);
   const silent = input.kind === 'silence' ? [{ who: 'buyer', text: '(no answer)', at: input.at, silent: true }] : [];
   const next = { ...call, state, turns: [...call.turns, ...silent, ...replies.map((line) => ({ who: 'agent', line, at }))] };
-  if (state.billSent && !call.state.billSent) notifyWhatsApp(ctx.bill, state);
   if (!state.ended) {
     update({ call: next });
     speakAll(replies);

@@ -152,6 +152,16 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-06 (the WhatsApp bill on live calls, the owner's "yes wire it in now"; Gemini listening; the "tamila" fix):
+  the owner's rehearsals showed hold-to-talk taking nothing, "tamila call pannu" calling in Hindi, and no WhatsApp
+  offer on any live call. Tests first and red each time; then `npm test` 238/238, arch 0, secrets 0, keyless browser
+  check 4/4. Gemini listening (gemini-3.8-flash, global, thinking off), headless Chrome with a fake mic and real
+  Gemini: 7/7 (a silent hold sends nothing; the note, "forty thousand", "Tamil-la call pannu" and "Aamaa" reach the
+  Tamil call; 2.3 to 7.5 s a recording). Live WhatsApp, one real Gemini Live call through the page: 8/8 (promise
+  recorded; Gemini asked the offer line before hanging up; "हाँ, भेज दो" gave send_whatsapp_bill sent; the
+  notification and the bill showed; Gemini said the sent line and hung up; the summary says WhatsApp-la anuppitten).
+  Not checked: a real microphone with Gemini listening, and the Cloud Run deploy of these commits.
+
 - 2026-12-06 (README and `llms.txt` rewritten for the Gemini Live build, at the owner's "Yes, rewrite them" after a
   readiness review): the old text said calls were simulated, never named Gemini Live, linked a 2:39 demo video of the
   Wispr entry, and `llms.txt` said "Node with no dependencies". The new README leads with the loop (voice,

@@ -71,23 +71,37 @@ test('a recorded call: the opening once, the words of the buyer, the tool result
   assert.equal(call.live.closing, false, 'a confirmation the buyer cut into does not hang up');
 });
 
-test('after a promise, the confirmation that ends without a cut-in asks to hang up', () => {
-  const confirming = play(opened(), [
+test('after a promise the call waits for the WhatsApp answer; the turn after it, ended without a cut-in, hangs up', () => {
+  const offered = play(opened(), [
     { type: 'heard', text: '30 तारीख तक कर देंगे।' },
     { type: 'tool', name: 'record_promise', response: { result: 'recorded', date: '2026-11-30', say_date: '30 November' } },
     PROMISE,
-    { type: 'said', text: 'ठीक है, 30 November ' },
+    { type: 'said', text: 'तो, 30 November। क्या मैं बिल और पेमेंट लिंक WhatsApp पर भेज दूँ?' },
+    { type: 'turnComplete' },
   ], START_MS + 2000);
-  assert.equal(confirming.live.closing, false, 'not while KaasuPesu still speaks');
-  const done = applyLiveEvent(confirming, { type: 'turnComplete' }, START_MS + 9000);
+  assert.equal(offered.live.closing, false, 'the offer is a question: the buyer answers it first');
+  const sent = play(offered, [
+    { type: 'heard', text: 'हाँ, भेज दो' },
+    { type: 'tool', name: 'send_whatsapp_bill', response: { result: 'sent' } },
+    { type: 'billSent', billId: 'b-ramesh' },
+    { type: 'said', text: 'WhatsApp पर भेज दिया है। धन्यवाद।' },
+  ], START_MS + 6000);
+  assert.equal(sent.state.billSent, true);
+  assert.equal(sent.live.closing, false, 'not while KaasuPesu still speaks');
+  const done = applyLiveEvent(sent, { type: 'turnComplete' }, START_MS + 9000);
   assert.equal(done.live.closing, true);
-  assert.deepEqual(spoken(done).at(-1), ['agent', 'ठीक है, 30 November']);
+  assert.deepEqual(spoken(done).at(-1), ['agent', 'WhatsApp पर भेज दिया है। धन्यवाद।']);
 });
 
-test('a turn that ends with nothing said after the promise does not hang up', () => {
-  const call = play(opened(), [{ type: 'heard', text: '30 tak' }, PROMISE, { type: 'turnComplete' }], START_MS + 2000);
+test('a turn that ends with nothing said after the WhatsApp answer does not hang up, and another bill\'s event is ignored', () => {
+  const call = play(opened(), [
+    { type: 'heard', text: '30 tak' }, PROMISE, { type: 'heard', text: 'nahi' },
+    { type: 'tool', name: 'send_whatsapp_bill', response: { result: 'not_sent' } },
+    { type: 'billSent', billId: 'b-someone-else' }, { type: 'turnComplete' },
+  ], START_MS + 2000);
   assert.equal(call.live.closing, false);
-  assert.equal(call.live.confirming, true, 'the next turn with words is the confirmation');
+  assert.equal(call.live.confirming, true, 'the next turn with words is the goodbye');
+  assert.ok(!call.state.billSent);
 });
 
 test('what Gemini says comes in pieces and becomes one turn when the turn ends, so the screen redraws once', () => {

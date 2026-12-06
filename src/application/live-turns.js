@@ -66,8 +66,13 @@ function onTool(call, event, at) {
   const result = textOf(response.result, MAX_NOTE_CHARS).replace(/_/g, ' ') || 'answered';
   const detail = textOf(response.say_date ?? response.intent, MAX_NOTE_CHARS);
   const text = `${name} → ${result}${detail ? ` (${detail})` : ''}`;
-  return { ...call, turns: [...call.turns, { who: 'tool', text, at, silent: true }] };
+  const next = { ...call, turns: [...call.turns, { who: 'tool', text, at, silent: true }] };
+  // The WhatsApp answer is the last question: the next turn with words is the goodbye, and then the call can close.
+  return event.name === 'send_whatsapp_bill' ? withLive(next, { confirming: true }) : next;
 }
+
+// The server sends this only when the gate read a yes to the WhatsApp offer, after a recorded promise.
+const onBillSent = (call, event) => (event.billId === call.billId ? { ...call, state: { ...call.state, billSent: true } } : call);
 
 // The key moment points at the words of the buyer that made the promise.
 function onPromise(call, event, at) {
@@ -75,17 +80,14 @@ function onPromise(call, event, at) {
   const words = call.turns.findLast((turn) => turn.who === 'buyer');
   const flushed = flush(call, false);
   const keyMoment = { label: 'Promise', at: words?.at ?? at };
-  return {
-    ...flushed,
-    state: { ...call.state, outcome: 'promised', promisedDate: event.date, keyMoment },
-    live: { ...flushed.live, confirming: true },
-  };
+  // No hang-up yet: KaasuPesu now offers the bill on WhatsApp, and the buyer answers that first.
+  return { ...flushed, state: { ...call.state, outcome: 'promised', promisedDate: event.date, keyMoment } };
 }
 
 // The buyer cut in: what KaasuPesu said so far stays, marked as cut. A cut confirmation never hangs up.
 const onInterrupted = (call) => withLive(flush(call, true), { openingDone: true, confirming: false });
 
-// After a promise, the first turn with words is the confirmation; when it ends without a cut-in, the call can close.
+// After the WhatsApp answer, the first turn with words is the goodbye; when it ends without a cut-in, the call can close.
 function onTurnComplete(call) {
   const closing = call.live.confirming && Boolean(textOf(call.live.saying));
   return withLive(flush(call, false), {
@@ -134,7 +136,7 @@ export function liveStats({ gaps, usd }) {
 }
 
 const HANDLERS = Object.freeze({
-  ready: onReady, said: onSaid, heard: onHeard, tool: onTool, promise: onPromise, interrupted: onInterrupted,
+  ready: onReady, said: onSaid, heard: onHeard, tool: onTool, promise: onPromise, billSent: onBillSent, interrupted: onInterrupted,
   turnComplete: onTurnComplete, usage: onUsage, latency: onLatency, error: onError, ended: onEnded,
 });
 
