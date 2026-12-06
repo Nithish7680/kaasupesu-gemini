@@ -152,6 +152,14 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-06 (the owner's Hindi call: "मैं कल तारीख तक ले सकते हैं" got "not recorded (unclear)", and Gemini answered
+  "Can you speak in English?" with "I can only speak in Hindi"): the rules read "kal … tak" with words between ("kal
+  tareekh tak", "kal ki tareekh tak") as tomorrow; the call instruction now starts in the buyer's language and switches
+  when the buyer asks or keeps answering in another one, and Google's "RESPOND UNMISTAKABLY IN …" line is gone. Tests first
+  and red (3), then `npm test` 280/280, arch 0, secrets 0. Real Gemini, Ramesh in Hindi: asked for English, Gemini
+  answered in English and recorded 30 November; "मैं कल तक दे सकता हूँ" recorded 21 November at the first call; both
+  then sent the WhatsApp bill and hung up by themselves.
+
 - 2026-12-06 (the owner's Tamil call looped: "டிசம்பர் எட்டு தான்" got "not recorded (unclear)" six times, and Gemini
   called record_promise five times with no new words): the rules now read a number word after a month ("டிசம்பர் எட்டு",
   "नवंबर तीस"), Tamil "நாளான்னைக்கு" (day after tomorrow) and "இன்னைக்கு"/"inniki" (today), and Hindi "kal" with a future

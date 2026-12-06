@@ -742,3 +742,13 @@ test('the 6 Dec Tamil call: "டிசம்பர் எட்டு", "நா�
   assert.notEqual(classifyReply('டிசம்பர் எட்டு வரைக்கும் முடியாது', TODAY).intent, 'promised', 'a negated date is never a promise');
   assert.notEqual(classifyReply('பண்ணிடலாம், அன்னைக்கு பண்ணிடலாம்', TODAY).intent, 'promised', 'no date, no promise');
 });
+
+test('the 6 Dec Hindi call: "kal tareekh tak" and "can give by tomorrow" are promises for tomorrow', () => {
+  for (const text of ['मैं कल तारीख तक ले सकते हैं।', 'main kal tak de sakta hoon', 'kal ki tareekh tak kar dunga', 'मैं कल तक दे सकता हूँ']) {
+    const reply = classifyReply(text, TODAY);
+    assert.equal(reply.intent, 'promised', text);
+    assert.equal(reply.date, '2026-11-21', text);
+  }
+  assert.equal(classifyReply('payment kal hi kar diya', TODAY).intent, 'paid');
+  assert.notEqual(classifyReply('kal tak nahi ho payega', TODAY).intent, 'promised', 'a negated date is never a promise');
+});

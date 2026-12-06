@@ -259,8 +259,8 @@ test('a firm outcome ends the call after the goodbye; a vague one keeps the call
 
 // --- A human-sounding voice: the buyer's Indian locale, a local accent and natural words (chosen by ear on 6 Dec) -------
 test('the voice speaks the buyer\'s language with its Indian locale, a local accent and natural words', () => {
-  const cases = [[RAMESH_BILL, 'hi-IN', /RESPOND IN HINDI/, /Delhi/], [seedBill('priya'), 'ta-IN', /RESPOND IN TAMIL/, /Kongu Tamil/],
-    [seedBill('john'), 'en-IN', /RESPOND IN ENGLISH/, /Indian English/]];
+  const cases = [[RAMESH_BILL, 'hi-IN', /Start in Hindi/, /Delhi/], [seedBill('priya'), 'ta-IN', /Start in Tamil/, /Kongu Tamil/],
+    [seedBill('john'), 'en-IN', /Start in Indian English/, /Indian English/]];
   for (const [bill, code, respond, accent] of cases) {
     const setup = sessionSetup(ctx(bill));
     const text = setup.config.systemInstruction;
@@ -287,4 +287,11 @@ test('a record_promise with no new words from the buyer is told to wait, not tha
   const { state } = replay([heard('30 tareekh tak kar denge'), toolCall('p1', 'x'), toolCall('p2', 'x')]);
   const waited = resolvePending(state, TODAY);
   assert.deepEqual(ofType(waited.effects, 'toolResponse')[0].response, { result: 'not_recorded', reason: 'no_new_words: wait for the buyer to speak' });
+});
+
+test('the buyer can ask for another language: Gemini switches instead of refusing (the 6 Dec Hindi call)', () => {
+  const text = sessionSetup(ctx(RAMESH_BILL)).config.systemInstruction;
+  assert.match(text, /If the buyer asks for another language, or keeps answering in it, switch to that language/);
+  assert.doesNotMatch(text, /Speak only/);
+  assert.doesNotMatch(text, /UNMISTAKABLY/);
 });

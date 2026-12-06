@@ -118,6 +118,7 @@ const DAY_WORD = '(?:aam\\s|am\\s)?(?:thethi|thedhi|tethi|theti|tareekh|tarikh|t
 const RELATIVE = [
   [/\b(?:day after tomorrow|parson|nalaannaikku|naalaannaikku|nalannaikku|naalannaikku|nalanaikku)\b/, 2],
   [/\b(?:tomorrow|kal tak|naalaikku|naalai)\b/, 1],
+  [/\bkal\s(?:ki\s)?(?:tareekh\s)?tak\b/, 1], // "kal tareekh tak", "kal ki tareekh tak": by tomorrow
   // Hindi "kal" is yesterday or tomorrow: with a future verb it is tomorrow ("kal de dunga"), never "kal hi kar diya".
   [/\bkal\b(?=.*\b(?:dunga|dungi|denge|karenge|kar dunga|kar denge|de dunga|de denge|bhej dunga|bhej denge)\b)/, 1],
   [/\b(?:today|aaj|indru|inniku|inniki|innaikku|innikku|innaiku)\b/, 0],

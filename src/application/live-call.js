@@ -57,12 +57,13 @@ const lineText = (line) => line.speak?.text ?? line.text;
 
 // How KaasuPesu sounds, chosen by ear on 6 Dec from ten real recordings (sample 10): the buyer's Indian locale (Google's
 // language codes), a local accent asked for in words, and the opening in natural words instead of read like a script.
-// Affective dialog was refused for this project ("not yet supported"), so the tone comes from the instruction.
+// Affective dialog was refused for this project ("not yet supported"), so the tone comes from the instruction. Google's
+// "RESPOND UNMISTAKABLY IN …" line is left out: with it, Gemini refused a buyer who asked for English (6 Dec).
 const LANGUAGE_CODES = Object.freeze({ hi: 'hi-IN', ta: 'ta-IN', en: 'en-IN' });
 const ACCENTS = Object.freeze({
-  ta: 'RESPOND IN TAMIL. YOU MUST RESPOND UNMISTAKABLY IN TAMIL. Speak Tamil the way people in Tiruppur and Coimbatore speak on the phone: a natural Kongu Tamil accent, warm and relaxed, conversational, with English words where people use them. Never sound like a news reader.',
-  hi: 'RESPOND IN HINDI. YOU MUST RESPOND UNMISTAKABLY IN HINDI. Speak Hindi the way a friendly office person in Delhi speaks on the phone: warm, relaxed, conversational, with English words where people use them. Never sound like a news reader.',
-  en: 'RESPOND IN ENGLISH. YOU MUST RESPOND UNMISTAKABLY IN ENGLISH. Speak Indian English the way a friendly office person in Chennai speaks on the phone: warm, relaxed, conversational. Never sound like a news reader.',
+  ta: 'Speak Tamil the way people in Tiruppur and Coimbatore speak on the phone: a natural Kongu Tamil accent, warm and relaxed, conversational, with English words where people use them. Never sound like a news reader.',
+  hi: 'Speak Hindi the way a friendly office person in Delhi speaks on the phone: warm, relaxed, conversational, with English words where people use them. Never sound like a news reader.',
+  en: 'Speak Indian English the way a friendly office person in Chennai speaks on the phone: warm, relaxed, conversational. Never sound like a news reader.',
 });
 // The demo's pinned today, so Gemini's "day after tomorrow" matches the code's (the 6 Dec call said 8 December for 22 November).
 const weekdayOf = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
@@ -75,7 +76,7 @@ function instructionFor(ctx, opening, language) {
   const fixed = (key) => lineText(buyerLine(key, language, {}));
   return [
     `You are KaasuPesu, a polite automated assistant. You call a buyer about one unpaid bill for ${ctx.owner.business}, ${ctx.owner.city}.`,
-    `Speak only ${name}, in short sentences. The buyer can mix languages. Answer in ${name}.`,
+    `Start in ${name}, in short sentences. The buyer can mix languages. If the buyer asks for another language, or keeps answering in it, switch to that language (Hindi, Tamil or English) for the rest of the call.`,
     `Start the call by saying what these lines say, in this order, in your own natural, everyday spoken ${name}, the way a friendly person from ${ctx.owner.city} talks on the phone. Do not read them like a script. Keep every name, amount, date and legal fact exactly as written:`,
     ...opening.map((line, index) => `${index + 1}. ${lineText(line)}`),
     `Facts: the buyer is ${buyer} of ${ctx.contact.business}. The bill is ₹${rupees(ctx.bill.amount)}, dated ${dayMonth(ctx.bill.billDate)}.`,
