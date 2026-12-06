@@ -11,6 +11,8 @@ export function geminiSpeak({ project, location, timeoutMs, load = loadSdk }) {
       const { GoogleGenAI } = await load();
       client = new GoogleGenAI({ vertexai: true, project, location });
     }
-    return client.models.generateContent({ ...request, config: { ...request.config, httpOptions: { timeout: timeoutMs } } });
+    // A request may ask for a longer timeout (the warm-up when the server starts); otherwise the client's own applies.
+    const timeout = request.config?.httpOptions?.timeout ?? timeoutMs;
+    return client.models.generateContent({ ...request, config: { ...request.config, httpOptions: { timeout } } });
   };
 }

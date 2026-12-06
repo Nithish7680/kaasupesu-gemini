@@ -152,6 +152,13 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-06 (the first message was slow; the owner's "go ahead with 1, 2 and 3"): Cloud Run logs showed the first note
+  of a session waiting 17.9 and 18.4 s, then DEADLINE_EXCEEDED and a fall back to the rules. Now each Gemini client is
+  warmed at start (local: ready in 2.4 to 2.7 s), note reading has a 10 s limit, Cloud Run keeps one instance (min 1),
+  and note reading moved to `gemini-3.5-flash-lite`: on the owner's two notes, 6 of 6 right in 1.0 to 1.5 s, against
+  1.8 to 3.6 s for 3.8 Flash, which also hit DEADLINE_EXCEEDED at 7.7 s after a warm-up. Tests first and red, then
+  `npm test` 281/281, arch 0, secrets 0.
+
 - 2026-12-06 (the owner's Hindi call: "मैं कल तारीख तक ले सकते हैं" got "not recorded (unclear)", and Gemini answered
   "Can you speak in English?" with "I can only speak in Hindi"): the rules read "kal … tak" with words between ("kal
   tareekh tak", "kal ki tareekh tak") as tomorrow; the call instruction now starts in the buyer's language and switches

@@ -48,3 +48,12 @@ test('every request carries a timeout, and the request it was given stays as it 
   assert.equal(seen.request.model, 'gemini-3.8-flash-lite-tts');
   assert.equal(REQUEST.config.httpOptions, undefined);
 });
+
+test('a request may ask for a longer timeout (the warm-up at start); otherwise the client\'s own applies', async () => {
+  const seen = {};
+  const speak = geminiSpeak({ project: 'p', location: 'global', timeoutMs: 10000, load: fakeSdk(seen) });
+  await speak({ ...REQUEST, config: { ...REQUEST.config, httpOptions: { timeout: 30000 } } });
+  assert.equal(seen.request.config.httpOptions.timeout, 30000);
+  await speak(REQUEST);
+  assert.equal(seen.request.config.httpOptions.timeout, 10000);
+});

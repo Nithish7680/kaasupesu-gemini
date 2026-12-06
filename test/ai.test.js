@@ -9,12 +9,14 @@ import {
   validateClassification, validateExtraction, buildTtsRequest, STT_MODEL, buildSttForm, readSttResult,
   VOICE_TONES, GEMINI_TTS_MODEL, GEMINI_TTS_VOICE, GEMINI_TTS_LOCATION, buildGeminiTtsRequest, readGeminiTtsResult,
   GEMINI_STT_MODEL, GEMINI_STT_LOCATION, buildGeminiSttRequest, readGeminiSttResult,
-  buildGeminiExtractRequest, readGeminiExtractResult,
+  buildGeminiExtractRequest, readGeminiExtractResult, GEMINI_READ_MODEL,
 } from '../src/ai.js';
 
 test('Gemini reads the owner\'s note: the same fields, plus a phone number and a pay-by date kept apart from the bill date', () => {
   const request = buildGeminiExtractRequest('Nithish call pannanum', [{ name: 'Ramesh', business: 'Sharma Garments' }]);
-  assert.equal(request.model, GEMINI_STT_MODEL);
+  // Flash-Lite read both of the owner's notes right in 1.0 to 1.5 s; 3.8 Flash took 1.8 to 3.6 s and over 8 s at times (6 Dec).
+  assert.equal(GEMINI_READ_MODEL, 'gemini-3.5-flash-lite');
+  assert.equal(request.model, GEMINI_READ_MODEL);
   assert.equal(request.config.thinkingConfig.thinkingBudget, 0);
   assert.equal(request.config.responseMimeType, 'application/json');
   const fields = Object.keys(request.config.responseSchema.properties);

@@ -44,6 +44,10 @@ const GEMINI_READ_PER_DAY = process.env.GEMINI_READ_PER_DAY === '0' ? 0 : wholeN
 // A public service's own names, without a port (Cloud Run gives each service two): PUBLIC_HOST=a.run.app,b.run.app
 const PUBLIC_HOSTS = (process.env.PUBLIC_HOST ?? '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean);
 const TIMEOUT_MS = 20_000;
+// Reading the owner's note fails fast to the rules: a long Tamil note takes up to 8.4 s warm (6 Dec), and a cold first
+// request took 18 s and ended in DEADLINE_EXCEEDED (the 6 Dec logs). The warm-up at start absorbs that first request.
+const READ_TIMEOUT_MS = 10_000;
+const WARMUP_TIMEOUT_MS = 30_000;
 const LIMITS = { json: 16 * 1024, audio: 5 * 1024 * 1024, text: 2000, speech: 1000, asked: 300, contacts: 50 };
 const JS = 'text/javascript; charset=utf-8';
 // What browsers record: WebM (Chrome, Firefox), MP4 or AAC (Safari), Ogg, WAV and MP3.
@@ -255,7 +259,7 @@ async function askOpenAi(params, validate) {
 // the log line has times only, never the words.
 const readLimits = createCallLimits({ maxConcurrent: Infinity, maxPerDay: GEMINI_READ_PER_DAY, now: Date.now });
 const readWithGemini = GEMINI_READ_ON
-  ? geminiSpeak({ project: GCP_PROJECT, location: ai.GEMINI_STT_LOCATION, timeoutMs: TIMEOUT_MS }) // any generateContent call
+  ? geminiSpeak({ project: GCP_PROJECT, location: ai.GEMINI_STT_LOCATION, timeoutMs: READ_TIMEOUT_MS }) // any generateContent call
   : null;
 
 async function geminiReading(text, contacts) {
@@ -376,7 +380,7 @@ server.listen(PORT, HOST, () => {
   console.log(`KaasuPesu prototype: http://${SHOWN_HOST}:${PORT}`);
   const voice = ELEVENLABS_KEY ? `ElevenLabs (${ai.TTS_MODEL})` : 'browser';
   const reading = OPENAI_KEY ? `OpenAI (${ai.MODEL})`
-    : GEMINI_READ_ON ? `Gemini (${ai.GEMINI_STT_MODEL}, ${ai.GEMINI_STT_LOCATION}) for the owner's note, at most ${GEMINI_READ_PER_DAY} a day` : 'built-in rules';
+    : GEMINI_READ_ON ? `Gemini (${ai.GEMINI_READ_MODEL}, ${ai.GEMINI_STT_LOCATION}) for the owner's note, at most ${GEMINI_READ_PER_DAY} a day` : 'built-in rules';
   const listening = ELEVENLABS_KEY && OPENAI_KEY ? `ElevenLabs (${ai.STT_MODEL})`
     : GEMINI_STT_ON ? `Gemini (${ai.GEMINI_STT_MODEL}, ${ai.GEMINI_STT_LOCATION}), at most ${GEMINI_STT_PER_DAY} a day` : 'browser';
   console.log(`  listening: ${listening} · voice: ${voice} · reading: ${reading}`);
@@ -385,4 +389,30 @@ server.listen(PORT, HOST, () => {
   if (!ELEVENLABS_KEY) console.log(`  ElevenLabs key not set: the browser's voice speaks (see the README, "Environment variables").`);
   console.log(LIVE_ON ? `  live calls: Gemini Live (${GCP_PROJECT}, ${GCP_LOCATION})`
     : '  live calls: off (set LIVE_CALLS=1 and GOOGLE_CLOUD_PROJECT)');
+  warmUpGemini();
 });
+
+// The first request a new server sends to Gemini took 18 s on Google's side and ended in DEADLINE_EXCEEDED (the 6 Dec
+// logs: the owner's first note waited, then fell back to the rules). One tiny request per Gemini client at start takes
+// that wait before anyone is waiting. It is skipped for a client whose daily cap is 0, and it is not counted in a cap.
+function warmUpGemini() {
+  const slow = { httpOptions: { timeout: WARMUP_TIMEOUT_MS } };
+  const warmUps = [
+    [readWithGemini && !OPENAI_KEY && GEMINI_READ_PER_DAY > 0, 'reading', () => {
+      const request = ai.buildGeminiExtractRequest('Ramesh-ku call pannu', []);
+      return readWithGemini({ ...request, config: { ...request.config, ...slow } });
+    }],
+    [listenWithGemini && GEMINI_STT_PER_DAY > 0, 'listening', () => listenWithGemini({ model: ai.GEMINI_STT_MODEL,
+      contents: [{ role: 'user', parts: [{ text: 'Say OK.' }] }], config: { thinkingConfig: { thinkingBudget: 0 }, ...slow } })],
+    [speakWithGemini && GEMINI_TTS_PER_DAY > 0, 'owner voice', () => {
+      const request = ai.buildGeminiTtsRequest('Vanakkam');
+      return speakWithGemini({ ...request, config: { ...request.config, ...slow } });
+    }],
+  ];
+  for (const [on, name, run] of warmUps) {
+    if (!on) continue;
+    const started = Date.now();
+    run().then(() => console.log(`[gemini-warmup] ${name} ready in ${Date.now() - started} ms`),
+      (err) => console.error(`[gemini-warmup] ${name} failed after ${Date.now() - started} ms: ${err.message}`));
+  }
+}

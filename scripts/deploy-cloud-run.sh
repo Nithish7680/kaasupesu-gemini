@@ -7,7 +7,8 @@
 #   3. prints the files the upload would send (.gcloudignore names them) and asks before it goes on;
 #   4. builds the image from the Dockerfile in Cloud Build and runs one instance with the spend caps below;
 #   5. reads back the service's two names and sets PUBLIC_HOST to them, so the server answers on them.
-# One instance, because the call tickets and the caps live in memory. The longest call is 3 minutes and the request
+# One instance, always on (min 1), because the call tickets and the caps live in memory, and because a cold server's first
+# Gemini request was slow (the 6 Dec logs); an idle instance costs a few dollars a week. The longest call is 3 minutes and the request
 # timeout 10 minutes, so a call is never cut by Cloud Run. Worst case at these caps (30 calls a day, each a 3-minute
 # call) is about USD 5 a day of Gemini audio at list price; a typical demo call costs about USD 0.01.
 # Needs: gcloud signed in as the project owner (the configuration kaasupesu), and GOOGLE_CLOUD_PROJECT set or in .env.
@@ -40,7 +41,7 @@ read -r answer
 
 gcloud run deploy "$SERVICE" --source . --project "$PROJECT" --region "$REGION" \
   --service-account "$ACCOUNT" --allow-unauthenticated \
-  --min-instances 0 --max-instances 1 --concurrency 20 --timeout 600 --cpu 1 --memory 512Mi \
+  --min-instances 1 --max-instances 1 --concurrency 20 --timeout 600 --cpu 1 --memory 512Mi \
   --set-env-vars "LIVE_CALLS=1,GOOGLE_CLOUD_PROJECT=$PROJECT,GOOGLE_CLOUD_LOCATION=$REGION,$CAPS"
 
 # Cloud Run answers on two names: SERVICE-PROJECTNUMBER.REGION.run.app and the one in status.url.

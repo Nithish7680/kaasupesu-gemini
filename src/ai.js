@@ -16,6 +16,9 @@ export const GEMINI_TTS_LOCATION = 'global';
 // Gemini listening: the owner's recording to text. 3.8 Flash with thinking off answered in 1.6 to 3.5 s a line (6 Dec).
 export const GEMINI_STT_MODEL = 'gemini-3.8-flash';
 export const GEMINI_STT_LOCATION = 'global';
+// Reading the owner's note: Flash-Lite read both of the owner's notes right in 1.0 to 1.5 s, against 1.8 to 3.6 s for 3.8
+// Flash, which also passed 8 s at times and ended in DEADLINE_EXCEEDED (6 Dec). Same location, same checks after it.
+export const GEMINI_READ_MODEL = 'gemini-3.5-flash-lite';
 const MAX_TRANSCRIPT = 600;
 // The line's tone, in the words Gemini takes as a style (the ElevenLabs tags carry the same four tones).
 const GEMINI_STYLES = Object.freeze({
@@ -214,7 +217,7 @@ const GEMINI_EXTRACT_SCHEMA = {
 export function buildGeminiExtractRequest(text, contacts) {
   const known = contacts.map((c) => `${c.name} (${c.business})`).join(', ') || 'none';
   return {
-    model: GEMINI_STT_MODEL,
+    model: GEMINI_READ_MODEL,
     contents: [{ role: 'user', parts: [{ text: `${GEMINI_EXTRACT_PROMPT}\n\nKnown contacts: ${known}\n\nVoice note transcript:\n${text}` }] }],
     config: { responseMimeType: 'application/json', responseSchema: GEMINI_EXTRACT_SCHEMA, thinkingConfig: { thinkingBudget: 0 } },
   };
