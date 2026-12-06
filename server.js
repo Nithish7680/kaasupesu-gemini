@@ -1,7 +1,8 @@
 // Local server for the KaasuPesu prototype. Serves the screen and, when keys are set in .env, forwards listening
 // and voice to ElevenLabs and reading to OpenAI. Listens on 127.0.0.1 unless HOST says otherwise (the
 // Docker image sets 0.0.0.0 and never gets keys); keys never reach the browser. With LIVE_CALLS=1 it also relays
-// live calls to Gemini Live, signed in with the login of the machine.
+// live calls to Gemini Live, and with GEMINI_TTS=1 speaks the owner's replies with Gemini TTS, both signed in with the
+// login of the machine.
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
@@ -12,6 +13,7 @@ import * as ai from './src/ai.js';
 import { CONTACTS, OWNER, TODAY } from './src/lines.js';
 import { billFromRequest, createTicketStore, sameOrigin } from './src/adapters/server/live-tickets.js';
 import { createCallLimits } from './src/adapters/server/live-limits.js';
+import { geminiSpeak } from './src/adapters/server/gemini-tts.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(ROOT, '.env'));
@@ -24,11 +26,15 @@ const ELEVENLABS_KEY = process.env.ELEVENLABS_API_KEY ?? '';
 const GCP_PROJECT = process.env.GOOGLE_CLOUD_PROJECT ?? '';
 const GCP_LOCATION = process.env.GOOGLE_CLOUD_LOCATION || 'asia-south1';
 const LIVE_ON = process.env.LIVE_CALLS === '1' && Boolean(GCP_PROJECT);
+// Gemini TTS speaks the owner's replies. It spends credit, so it has its own switch, and it needs the same project.
+const GEMINI_TTS_ON = process.env.GEMINI_TTS === '1' && Boolean(GCP_PROJECT);
 // Spend caps, for a public service (Cloud Run): calls at once, new calls a day, and the longest call.
 const wholeNumber = (value, fallback) => (Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback);
 const LIVE_MAX_CALLS = wholeNumber(process.env.LIVE_MAX_CALLS, 2);
 const LIVE_CALLS_PER_DAY = wholeNumber(process.env.LIVE_CALLS_PER_DAY, 50);
 const LIVE_CALL_MAX_MS = wholeNumber(process.env.LIVE_CALL_MAX_S, 300) * 1000;
+// Lines of Gemini TTS a day, for everyone together. 0 stops them: a kill switch for spend.
+const GEMINI_TTS_PER_DAY = process.env.GEMINI_TTS_PER_DAY === '0' ? 0 : wholeNumber(process.env.GEMINI_TTS_PER_DAY, 500);
 // A public service's own names, without a port (Cloud Run gives each service two): PUBLIC_HOST=a.run.app,b.run.app
 const PUBLIC_HOSTS = (process.env.PUBLIC_HOST ?? '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean);
 const TIMEOUT_MS = 20_000;
@@ -160,6 +166,33 @@ async function handleStt(req, res) {
   sendJson(res, 200, result);
 }
 
+// A spoken line counts against the daily cap like a call does; nothing limits how many run at once.
+const speakLimits = createCallLimits({ maxConcurrent: Infinity, maxPerDay: GEMINI_TTS_PER_DAY, now: Date.now });
+const speakWithGemini = GEMINI_TTS_ON
+  ? geminiSpeak({ project: GCP_PROJECT, location: ai.GEMINI_TTS_LOCATION, timeoutMs: TIMEOUT_MS })
+  : null;
+
+// Bad input is refused first, so it never spends the cap; a request that passes counts against it, then Google is asked.
+async function handleGeminiTts(req, res) {
+  if (!speakWithGemini) throw new HttpError(503, 'gemini_tts_not_configured');
+  const body = await readJson(req);
+  const tone = body.tone ?? null;
+  if (tone !== null && !ai.VOICE_TONES.includes(tone)) throw new HttpError(400, 'bad_tone');
+  const text = requireText(body.text, LIMITS.speech);
+  const refused = speakLimits.admit();
+  if (refused) throw new HttpError(429, refused);
+  let response;
+  try {
+    response = await speakWithGemini(ai.buildGeminiTtsRequest(text, { tone }));
+  } catch (err) {
+    console.error(`[gemini-tts] ${err.message}`);
+    throw new HttpError(502, 'gemini_tts_unavailable');
+  }
+  const result = ai.readGeminiTtsResult(response);
+  if (!result) throw new HttpError(502, 'tts_unusable');
+  sendJson(res, 200, result);
+}
+
 async function handleTts(req, res) {
   if (!ELEVENLABS_KEY) throw new HttpError(503, 'tts_not_configured');
   const body = await readJson(req);
@@ -220,10 +253,12 @@ async function handleLiveTicket(req, res) {
 const ROUTES = {
   'GET /api/config': (req, res) => sendJson(res, 200, {
     stt: Boolean(ELEVENLABS_KEY && OPENAI_KEY), tts: Boolean(ELEVENLABS_KEY), llm: Boolean(OPENAI_KEY), live: LIVE_ON,
+    geminiTts: GEMINI_TTS_ON,
   }),
   'POST /api/live/ticket': handleLiveTicket,
   'POST /api/stt': handleStt,
   'POST /api/tts': handleTts,
+  'POST /api/gemini-tts': handleGeminiTts,
   'POST /api/extract': handleExtract,
   'POST /api/classify': handleClassify,
 };
@@ -231,7 +266,7 @@ const ROUTES = {
 // With a key set, only answer requests addressed to this machine, so a DNS-rebinding page cannot spend it.
 // Without keys there is nothing to spend, and a judge may open the Docker port by IP.
 const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, ...PUBLIC_HOSTS]);
-const CHECK_HOST = Boolean(OPENAI_KEY || ELEVENLABS_KEY || LIVE_ON);
+const CHECK_HOST = Boolean(OPENAI_KEY || ELEVENLABS_KEY || LIVE_ON || GEMINI_TTS_ON);
 
 export const server = http.createServer(async (req, res) => {
   try {
@@ -282,6 +317,7 @@ server.listen(PORT, HOST, () => {
   const reading = OPENAI_KEY ? `OpenAI (${ai.MODEL})` : 'built-in rules';
   const listening = ELEVENLABS_KEY && OPENAI_KEY ? `ElevenLabs (${ai.STT_MODEL})` : 'browser';
   console.log(`  listening: ${listening} · voice: ${voice} · reading: ${reading}`);
+  if (GEMINI_TTS_ON) console.log(`  owner voice: Gemini TTS (${ai.GEMINI_TTS_MODEL}, ${ai.GEMINI_TTS_LOCATION}), at most ${GEMINI_TTS_PER_DAY} lines a day`);
   if (!OPENAI_KEY) console.log('  OpenAI key not set: GPT reading is off (see the README, "Environment variables").');
   if (!ELEVENLABS_KEY) console.log(`  ElevenLabs key not set: the browser's voice speaks (see the README, "Environment variables").`);
   console.log(LIVE_ON ? `  live calls: Gemini Live (${GCP_PROJECT}, ${GCP_LOCATION})`

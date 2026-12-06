@@ -76,6 +76,15 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
   recognition listens, as before. The live buyer call is unchanged: Gemini Live transcribes it (`inputAudioTranscription`).
   Not served on Vercel (`api/ai.js` has no `/stt`). A release waits at most 3 s for a microphone permission nobody has
   answered, so the button cannot stick on "Listening…".
+- **The owner's replies are spoken by Gemini TTS (6 Dec, the owner's "we want to use Gemini TTS for to reply to owner as
+  well as text as usual").** `POST /api/gemini-tts` (`buildGeminiTtsRequest` and `readGeminiTtsResult` in `src/ai.js`;
+  `src/adapters/server/gemini-tts.js` is the one place that calls `models.generateContent`) asks `gemini-3.8-flash-lite-tts`
+  with the voice Kore on the Agent Platform, signed in with the Google login: no key. The tone of each line goes in as
+  a style. Location is `global`: the 3.8 TTS models do not run in asia-south1, where Live runs. It has its own switch
+  (`GEMINI_TTS=1`, plus `GOOGLE_CLOUD_PROJECT`) and its own daily cap (`GEMINI_TTS_PER_DAY`, 500; 0 stops it), counted
+  for everyone together with `createCallLimits`. Only the owner's lines use it (the reply to a note, and the voice note
+  after a call); the buyer call's lines keep ElevenLabs or the browser's voice. Any failure or a spent cap falls to the
+  next voice, and the text always shows. The Cloud Run service does not get `GEMINI_TTS` until the deploy script says so.
 
 ### Open (needed from the owner; the full list is "Open decisions" in `docs/STACK.md`)
 1. The coupon (read 2 Dec in `Billing > Credits` on the owner's billing account): ₹9,244.13 (USD 100), one-time,
@@ -141,6 +150,23 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 - Notes follow the ASD-STE100 Issue 9 rules, self-checked. Never write "compliant" or "certified".
 
 ## Verification log
+
+- 2026-12-06 (Gemini TTS for the owner's replies, at the owner's "we want to use Gemini TTS for to reply to owner as well
+  as text as usual"): read in Google's page "Generate speech with Gemini TTS": `gemini-3.8-flash-tts` and
+  `gemini-3.8-flash-lite-tts` (the second is the one it recommends for voice-agent replies), locations `global`, `us` and
+  `eu` only, a normal request returns a complete WAV (24 kHz, 16-bit, mono), the voice goes in `speechConfig.voiceConfig.voice`
+  and the tone in `speechMetadata.style`. A spike on the owner's project, real Gemini (SDK 3.6.1, global): a Tamil line with
+  a style took 5.7 s (the first call, so it includes sign-in), an English line 1.8 s; both came back `audio/wav` with a RIFF
+  header at 24 kHz. Tests first and red (7 failed), then `npm test` **232/232**, arch-scan 16 files 0 violations, secret scan
+  0 findings. A scratch browser check, kept outside the repo: **16/16**. Stubbed Gemini: the owner's lines ask Gemini with
+  their tone, the WAV plays, the buyer call's Hindi lines do not ask. Gemini refused (502): the text still shows, no WAV
+  plays, zero console errors. Switch off: no label, no request. Real Gemini through the page: 2 owner lines came back as
+  363 KB and 259 KB WAV files and played, zero console errors. Also fixed a missing space in the header label
+  ("listening ·browser voice") from the Scribe change. About 450 audio tokens were spent in all (4 lines). **Not checked:**
+  how the Tamil voice sounds (nobody listened; the spike's Tamil line is in the session scratchpad), what a line costs
+  in Billing, Flash-Lite against the more expressive Flash TTS for Tamil, a real tap on a phone, and the Cloud Run
+  service, which runs the old image; its deploy script is unchanged, because `GEMINI_TTS=1` there would spend the public
+  service's credit and that is the owner's call. Not committed.
 
 - 2026-12-06 (ElevenLabs Scribe for listening, at the owner's "use elevan labs as stt"): API read in ElevenLabs'
   docs through Context7 (`POST /v1/speech-to-text`, multipart `file` and `model_id`, `scribe_v3` the current model,

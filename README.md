@@ -73,7 +73,7 @@ in Tamil or a buyer who isn't the right person.
 |---|---|---|
 | Hearing speech | The mic button, with Chrome's speech recognition (en-IN); or type in the box | With the ElevenLabs and OpenAI keys both set: the mic records, and ElevenLabs Scribe (`scribe_v3`) transcribes it, detecting Hindi, Tamil or English itself. With either key missing: the same as the left |
 | Reading the note and the replies | Built-in rules (`src/parse.js`) | OpenAI `gpt-6-luna` with strict JSON output, re-checked by the same rules |
-| KaasuPesu's voice | The browser's voices | ElevenLabs Eleven v4 (`eleven_v4`), a voice made for calls in each language (Tarini for Hindi, Yazhini for Tamil, Harini for English), and a tone on each line: warm, gentle about a missed promise, calm for the MSME law, cheerful when the buyer commits |
+| KaasuPesu's voice | The browser's voices | ElevenLabs Eleven v4 (`eleven_v4`), a voice made for calls in each language (Tarini for Hindi, Yazhini for Tamil, Harini for English), and a tone on each line: warm, gentle about a missed promise, calm for the MSME law, cheerful when the buyer commits. With `GEMINI_TTS=1` and a Google Cloud project, the owner's replies are spoken by Gemini TTS (`gemini-3.8-flash-lite-tts`) instead, as well as shown |
 
 To turn on the keyed path, copy `.env.example` to `.env` and add `OPENAI_API_KEY` and `ELEVENLABS_API_KEY`,
 then run `npm start`, and `npm run smoke` to check the keys. `docker compose up` never
@@ -93,6 +93,8 @@ All of them are optional: the app starts and works with none, and `docker compos
 |---|---|---|
 | `OPENAI_API_KEY` | Turns on GPT reading | Empty: the built-in rules |
 | `ELEVENLABS_API_KEY` | Turns on the ElevenLabs voice, and with `OPENAI_API_KEY` also ElevenLabs listening (speech to text) | Empty: the browser's voices and speech recognition |
+| `GEMINI_TTS` | `1` speaks the owner's replies with Gemini TTS, signed in with the Google login (no key); needs `GOOGLE_CLOUD_PROJECT` | Empty: off |
+| `GEMINI_TTS_PER_DAY` | Lines of Gemini TTS a day for everyone together; `0` stops them | `500` |
 | `HOST` | The address the server listens on | `127.0.0.1` with `npm start`; `0.0.0.0` in the Docker image |
 | `PORT` | The port the server listens on | `8787` |
 | `SMOKE_PORT` | The port `npm run smoke` uses for its own server; read from the shell | `8797` |

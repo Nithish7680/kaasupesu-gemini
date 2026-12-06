@@ -8,6 +8,15 @@ export const MODEL = 'gpt-6-luna'; // OpenAI's most efficient current model; thi
 export const TTS_MODEL = 'eleven_v4'; // ElevenLabs' most emotive model: it takes audio tags such as [warmly]
 export const TTS_STABILITY = 0.5; // the "Natural" setting: expressive, without drifting from the voice
 export const STT_MODEL = 'scribe_v3'; // ElevenLabs' most accurate model for recorded audio; it detects Hindi, Tamil and English itself
+// Gemini text-to-speech on the Agent Platform. Flash-Lite is Google's pick for voice-agent replies (Gemini 3.8 Flash TTS
+// is the more expressive one). The 3.8 TTS models run in global, us and eu only, not in asia-south1, where Live runs.
+export const GEMINI_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
+export const GEMINI_TTS_VOICE = 'Kore';
+export const GEMINI_TTS_LOCATION = 'global';
+// The line's tone, in the words Gemini takes as a style (the ElevenLabs tags carry the same four tones).
+const GEMINI_STYLES = Object.freeze({
+  warmly: 'warm and friendly', gently: 'soft and gentle', calmly: 'calm and steady', cheerfully: 'cheerful and friendly',
+});
 export { VOICE_TONES };
 export const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 export const ELEVENLABS_TTS_URL = 'https://api.elevenlabs.io/v1/text-to-speech';
@@ -143,6 +152,27 @@ export function buildSttForm(audioBytes, mimeType) {
 export function readSttResult(json) {
   if (typeof json?.text !== 'string') return null;
   return { transcript: json.text.trim(), language: typeof json.language_code === 'string' ? json.language_code : null };
+}
+
+// Gemini text-to-speech: the line, with its tone as a style for the voice. Gemini detects the language from the
+// script, so none is named.
+export function buildGeminiTtsRequest(text, { tone = null } = {}) {
+  if (tone !== null && !Object.hasOwn(GEMINI_STYLES, tone)) throw new Error(`unknown tone: ${tone}`);
+  const part = tone ? { text, speechMetadata: { style: GEMINI_STYLES[tone] } } : { text };
+  return {
+    model: GEMINI_TTS_MODEL,
+    contents: [{ role: 'user', parts: [part] }],
+    config: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { voice: GEMINI_TTS_VOICE } } },
+  };
+}
+
+// A normal request answers with a complete WAV file (24 kHz, 16-bit, mono) as base64. Anything else is not used.
+export function readGeminiTtsResult(response) {
+  const part = response?.candidates?.[0]?.content?.parts?.find((p) => typeof p?.inlineData?.data === 'string');
+  if (!part) return null;
+  const head = Buffer.from(part.inlineData.data.slice(0, 16), 'base64'); // the first 12 bytes: RIFF, a size, WAVE
+  if (head.toString('latin1', 0, 4) !== 'RIFF' || head.toString('latin1', 8, 12) !== 'WAVE') return null;
+  return { audio: part.inlineData.data, mime: 'audio/wav' };
 }
 
 // ElevenLabs text-to-speech: the voice for the line's language, MP3 unless a format is given, and the line's tone as

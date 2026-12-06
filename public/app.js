@@ -47,7 +47,7 @@ const $tabs = document.querySelectorAll('[data-tab]');
 
 let app = {
   tab: 'owner',
-  config: { stt: false, tts: false, llm: false, live: false },
+  config: { stt: false, tts: false, llm: false, live: false, geminiTts: false },
   sound: true,
   busy: false,
   listening: null,
@@ -130,26 +130,33 @@ async function tryPost(url, body) {
 let speechQueue = Promise.resolve();
 const ttsCache = new Map();
 
-// Eleven v4 takes one to five seconds a line, so every line's audio is asked for at once and played in turn: the next
-// line is ready while this one plays.
-function speakAll(lines) {
-  if (app.sound && app.config.tts) {
+// The voices to try for a line, best first; the browser's voice always speaks last. The owner's replies may have a
+// Gemini voice, and the buyer call's lines have ElevenLabs.
+function voicesFor(who) {
+  return [who === 'owner' && app.config.geminiTts && 'gemini', app.config.tts && 'elevenlabs'].filter(Boolean);
+}
+
+// Gemini and Eleven v4 take one to five seconds a line, so every line's audio is asked for at once (from its best voice
+// only) and played in turn: the next line is ready while this one plays.
+function speakAll(lines, who = 'call') {
+  const [engine] = voicesFor(who);
+  if (app.sound && engine) {
     for (const line of lines) {
-      if (line?.speak) ttsUrl(line.speak).catch((err) => console.warn('ElevenLabs voice not ready:', err.message));
+      if (line?.speak) ttsUrl(line.speak, engine).catch((err) => console.warn(`${engine} voice not ready:`, err.message));
     }
   }
-  for (const line of lines) speechQueue = speechQueue.then(() => speakLine(line));
+  for (const line of lines) speechQueue = speechQueue.then(() => speakLine(line, false, who));
   return speechQueue;
 }
 
-async function speakLine(line, force = false) {
+async function speakLine(line, force = false, who = 'call') {
   if ((!app.sound && !force) || !line?.speak) return;
-  if (app.config.tts) {
+  for (const engine of voicesFor(who)) {
     try {
-      await playUrl(await ttsUrl(line.speak));
+      await playUrl(await ttsUrl(line.speak, engine));
       return;
     } catch (err) {
-      console.warn('ElevenLabs voice unavailable, using the browser voice:', err.message);
+      console.warn(`${engine} voice unavailable, trying the next:`, err.message);
     }
   }
   await browserSpeak(line);
@@ -175,12 +182,14 @@ function freeTtsSlot() {
   else ttsInFlight -= 1;
 }
 
-// One request per distinct line, shared by everyone waiting for it; a failed one is asked again next time.
-function ttsUrl(speak) {
-  const key = `${speak.lang}|${speak.tone ?? ''}|${speak.text}`;
+const TTS_ROUTES = { elevenlabs: '/api/tts', gemini: '/api/gemini-tts' };
+
+// One request per distinct line and voice, shared by everyone waiting for it; a failed one is asked again next time.
+function ttsUrl(speak, engine = 'elevenlabs') {
+  const key = `${engine}|${speak.lang}|${speak.tone ?? ''}|${speak.text}`;
   if (!ttsCache.has(key)) {
     const pending = takeTtsSlot()
-      .then(() => postJson('/api/tts', { text: speak.text, language: speak.lang, tone: speak.tone ?? null }).finally(freeTtsSlot))
+      .then(() => postJson(TTS_ROUTES[engine], { text: speak.text, language: speak.lang, tone: speak.tone ?? null }).finally(freeTtsSlot))
       .then(({ audio, mime }) => `data:${mime};base64,${audio}`);
     pending.catch(() => ttsCache.delete(key));
     ttsCache.set(key, pending);
@@ -383,7 +392,7 @@ function applyOwner(input) {
       ...replies.map((line) => ({ who: 'bot', line })),
     ],
   });
-  speakAll(replies);
+  speakAll(replies, 'owner');
   // The call screen opens at once; its lines queue behind "Seri, ... call pannren" instead of waiting on it.
   if (ready) beginCall(ready.id);
 }
@@ -501,7 +510,7 @@ function finishCall(call, ctx, replies) {
     chat: [...app.chat, { who: 'summary', billId: call.billId, callIndex }, { who: 'bot', line: summary.voiceNote }],
   });
   moveCursor('owner');
-  speakAll(replies).then(() => speakAll([summary.voiceNote]));
+  speakAll(replies).then(() => speakAll([summary.voiceNote], 'owner'));
 }
 
 function turnsFor(scope, billId, callIndex) {
@@ -522,9 +531,9 @@ function playMoment(billId, callIndex) {
 function render() {
   const focusedForm = document.activeElement?.closest?.('form')?.dataset.form;
   $tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.tab === app.tab)));
-  const { stt, tts, llm, live } = app.config;
+  const { stt, tts, llm, live, geminiTts } = app.config;
   const keyNote = llm ? '' : ' · OpenAI key not set'; // so a judge running without keys sees why it's the rules
-  $mode.textContent = `${stt ? 'ElevenLabs' : 'browser'} listening ·${tts ? 'ElevenLabs' : 'browser'} voice · ${llm ? 'GPT' : 'rules'} reading${live ? ' · Gemini Live calls' : ''}${keyNote}`;
+  $mode.textContent = `${stt ? 'ElevenLabs' : 'browser'} listening · ${tts ? 'ElevenLabs' : 'browser'} voice · ${llm ? 'GPT' : 'rules'} reading${live ? ' · Gemini Live calls' : ''}${geminiTts ? ' · Gemini owner voice' : ''}${keyNote}`;
   $sound.textContent = app.sound ? 'Sound on' : 'Sound off';
   $sound.setAttribute('aria-pressed', String(app.sound));
   $ownerLabel.textContent = `Owner · ${OWNER.business}, ${OWNER.city}`;
@@ -811,8 +820,9 @@ async function init() {
   try {
     const response = await fetch('/api/config');
     if (response.ok) app = { ...app, config: await response.json() };
-    // The first ElevenLabs request of a session is slow; asking for the greeting now warms the voice up before the demo.
-    if (app.config.tts) ttsUrl(app.chat[0].line.speak).catch((err) => console.warn('Voice warm-up failed:', err.message));
+    // The first voice request of a session is slow; asking for the greeting now warms the owner's voice up before the demo.
+    const [warmEngine] = voicesFor('owner');
+    if (warmEngine) ttsUrl(app.chat[0].line.speak, warmEngine).catch((err) => console.warn('Voice warm-up failed:', err.message));
   } catch (err) {
     console.warn('Config unavailable; running the demo path.', err.message);
   }

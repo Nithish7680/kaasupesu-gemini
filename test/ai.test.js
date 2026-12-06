@@ -7,6 +7,7 @@ import { TODAY } from '../src/lines.js';
 import {
   MODEL, TTS_MODEL, TTS_VOICES, buildExtractRequest, buildClassifyRequest, readJsonResult,
   validateClassification, validateExtraction, buildTtsRequest, STT_MODEL, buildSttForm, readSttResult,
+  VOICE_TONES, GEMINI_TTS_MODEL, GEMINI_TTS_VOICE, GEMINI_TTS_LOCATION, buildGeminiTtsRequest, readGeminiTtsResult,
 } from '../src/ai.js';
 
 const answer = (json, extra = {}) => ({
@@ -108,4 +109,33 @@ test('ElevenLabs transcripts are read defensively', () => {
   assert.equal(readSttResult({ transcripts: [{ text: 'x' }] }), null); // the multichannel shape is never asked for
   assert.equal(readSttResult({ detail: { status: 'invalid_api_key' } }), null);
   assert.equal(readSttResult(null), null);
+});
+
+test('the Gemini TTS request names the model and voice, asks for audio, and sends the tone as a style', () => {
+  const request = buildGeminiTtsRequest('வணக்கம்', { tone: 'warmly' });
+  assert.equal(GEMINI_TTS_MODEL, 'gemini-3.8-flash-lite-tts');
+  assert.equal(GEMINI_TTS_LOCATION, 'global'); // the 3.8 TTS models run in global, us and eu only, not in asia-south1
+  assert.equal(request.model, GEMINI_TTS_MODEL);
+  assert.deepEqual(request.config.responseModalities, ['AUDIO']);
+  assert.equal(request.config.speechConfig.voiceConfig.voice, GEMINI_TTS_VOICE);
+  assert.deepEqual(request.contents, [{ role: 'user', parts: [{ text: 'வணக்கம்', speechMetadata: { style: 'warm and friendly' } }] }]);
+});
+
+test('every tone the lines use has a Gemini style, and a line with no tone sends none', () => {
+  for (const tone of VOICE_TONES) {
+    const style = buildGeminiTtsRequest('hello', { tone }).contents[0].parts[0].speechMetadata?.style;
+    assert.equal(typeof style, 'string', tone);
+  }
+  assert.equal(buildGeminiTtsRequest('hello').contents[0].parts[0].speechMetadata, undefined);
+  assert.throws(() => buildGeminiTtsRequest('hello', { tone: 'shouting' })); // only the tones the lines use
+});
+
+test('a Gemini TTS answer is used only when it holds a WAV file', () => {
+  const wav = Buffer.from('RIFF\0\0\0\0WAVEfmt ').toString('base64');
+  const answer = (parts) => ({ candidates: [{ content: { parts } }] });
+  assert.deepEqual(readGeminiTtsResult(answer([{ inlineData: { data: wav, mimeType: 'audio/wav' } }])), { audio: wav, mime: 'audio/wav' });
+  assert.equal(readGeminiTtsResult(answer([{ text: 'I cannot say that' }])), null);
+  assert.equal(readGeminiTtsResult(answer([{ inlineData: { data: Buffer.from('not a wav file').toString('base64') } }])), null);
+  assert.equal(readGeminiTtsResult({ candidates: [] }), null);
+  assert.equal(readGeminiTtsResult(null), null);
 });
