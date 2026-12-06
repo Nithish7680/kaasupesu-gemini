@@ -25,23 +25,23 @@ The organisers' email of 2 Dec sets the target: a prototype that works on Gemini
 
 | Area | Choice | Reason | Cost |
 |---|---|---|---|
-| Voice model | `gemini-3.8-live`, in one constant. Fallback: `gemini-live-2.5-flash-native-audio`. | It takes audio in and gives audio out. It has barge-in and tool calls. Hindi and Tamil are on its language list. | USD 3.00 per 1M audio tokens in, USD 12.00 out |
+| Voice model | `gemini-3.8-live`, in one constant. Fallback: `gemini-live-2.5-flash-native-audio`. | It takes audio in and gives audio out. It has barge-in and tool calls. Hindi and Tamil are on its language list. Each call sets a language code and a local accent. See [decision 0005](decisions/0005-a-human-call-voice.md). | USD 3.00 per 1M audio tokens in, USD 12.00 out |
 | Access path | A relay on Cloud Run. First upstream: the Live API on the Gemini Enterprise Agent Platform, with a service account. Second upstream: the Developer API, with a key on the server. | Google gives browser tokens for the Developer API only. The relay also holds the tools, the ledger and the cost meter. | Credits, if the coupon scope fits |
 | Live client | The Gen AI SDK for Node, `@google/genai`, pinned to one exact version and used in one adapter only. A raw WebSocket adapter stays as the fallback. | The SDK brings the Google sign-in and the message types. Google's pages disagree on some wire details. | 41 packages, about 31 MB |
 | Language | Node 24 LTS. Plain JavaScript modules with JSDoc types. No build step. | The current rules and tests run unchanged in the browser and in Node. | USD 0 |
 | Relay server | `ws` 8.23.1, pinned exactly. Never below 8.23.0. | Node has a WebSocket client and no server. Three advisories of 2026 hit older versions. | USD 0 |
 | Browser audio | A capture worklet at 16 kHz and a playback worklet at 24 kHz. The playback queue clears on `interrupted`. | These are the audio formats of the Live API. A cleared queue is the barge-in must-show. | USD 0 |
-| Text model (optional) | One Flash-Lite constant. See the note below this table. | It reads the owner's note and writes the call summary. The rules stay as the fallback. | About USD 1 |
-| Host | One Cloud Run service in `asia-south1`. Flags: `--port=8787 --timeout=3600 --max-instances=1`. The relay also runs on a laptop for the video. | Cloud Run documents WebSockets for up to 60 minutes. | About USD 3 |
+| Owner side | `gemini-3.8-flash` hears the owner. `gemini-3.5-flash-lite` reads the note. Gemini TTS speaks to the owner. See [decision 0003](decisions/0003-gemini-for-the-owner.md). | The public link has no API keys. The rules stay as the fallback. | A limit of 300 calls each day for each model |
+| Host | One Cloud Run service in `asia-south1`. Flags: `--port=8787 --timeout=3600 --max-instances=1`. Since 6 Dec, also `--min-instances=1`. See [decision 0004](decisions/0004-one-warm-instance.md). The relay also runs on a laptop for the video. | Cloud Run documents WebSockets for up to 60 minutes. | About USD 3 |
 | Session guard | A one-use signed ticket, valid for 60 seconds. An Origin list. A limit for each address. A daily cost limit. | No Google credential reaches the browser. | USD 0 |
 | Telephony | One real test call to the developer's own phone on Sat 5 Dec, through Twilio Media Streams into the same relay. The developer picked it on 2 Dec. | The feedback asks for live hooks. Carrier fees cannot come from credits. | Own money, about USD 20 (estimate) |
-| WhatsApp | A simulated bill and an append-only log. Optional: one real send to the developer's own number. | A simulated send is allowed. The test number is free. | USD 0 |
+| WhatsApp | A simulated bill and an append-only log. The live call offers the bill. The tool `send_whatsapp_bill` sends it after a promise and a yes. Optional: one real send to the developer's own number. | A simulated send is allowed. The test number is free. | USD 0 |
 | Gemini Enterprise app | Roadmap. The developer picked the phone call on 2 Dec, so Spike 2 does not run. | The app takes text agents only. A live voice agent cannot register there. | USD 0 |
 | Architecture | Four folders, two edges and one import rule. Two tests enforce it. | A reader sees the dependency rule in the folder tree. | USD 0 |
 | Tests | `node:test` at the root. A scripted Live session. Three browser tests in `e2e/`. | The root stays free of test packages. | USD 0 |
 | Notes | An Obsidian vault in this repository. | See [decision 0001](decisions/0001-vault-architecture.md). | USD 0 |
 
-The two Flash-Lite candidates are `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`. The first costs USD 0.30 in and USD 2.50 out for each 1M tokens, and it has no shutdown date. The second costs USD 0.25 in and USD 1.50 out, and it shuts down on 7 May 2027. We pick one after we test how well each model understands Hindi and Tamil.
+The two Flash-Lite candidates are `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`. The first costs USD 0.30 in and USD 2.50 out for each 1M tokens, and it has no shutdown date. The second costs USD 0.25 in and USD 1.50 out, and it shuts down on 7 May 2027. On 6 Dec we picked `gemini-3.5-flash-lite`, the one with no shutdown date. We did not test the two side by side.
 
 ## Options we scored
 
@@ -396,7 +396,7 @@ Notes with `ste: true` must pass with no error. Notes that quote outside text ha
 
 ## Changes to earlier decisions
 
-[Decision 0002](decisions/0002-gemini-live-stack.md) records these changes.
+[Decision 0002](decisions/0002-gemini-live-stack.md) records these changes. Decisions [0003](decisions/0003-gemini-for-the-owner.md), [0004](decisions/0004-one-warm-instance.md) and [0005](decisions/0005-a-human-call-voice.md) record the changes of 6 Dec.
 
 | Earlier decision | Now | Reason |
 |---|---|---|
@@ -426,8 +426,8 @@ Notes with `ste: true` must pass with no error. Notes that quote outside text ha
 | 5 | Decided on 2 Dec: the Saturday slot is one real phone call to the developer's own phone. Spike 2 and the front door move to the roadmap. | Developer | Done |
 | 6 | Is there a personal Meta test app and number for the one real WhatsApp send? | Developer | Fri 4 Dec |
 | 7 | Decided on 2 Dec: a private GitHub repository on the `Nithish7680` account. Each push needs the words "push it". | Developer | Done |
-| 8 | Keep the old OpenAI, ElevenLabs and Wispr path as the keyless fallback? The default is yes, and we do not extend it. | Developer | Thu 3 Dec |
-| 9 | Do you want a public link for the judges, with a daily cost limit of USD 2.50? | Developer | Fri 4 Dec |
+| 8 | Decided on 6 Dec: Wispr Flow is out of the build. The OpenAI and ElevenLabs path stays for local runs with keys. On the public link, Gemini does each model step. See [decision 0003](decisions/0003-gemini-for-the-owner.md). | Developer | Done |
+| 9 | Done on 3 Dec: the public link is https://kaasupesu-jqslytrbgq-el.a.run.app. Each AI route has a limit of calls for each day. | Developer | Done |
 | 10 | Who speaks Hindi for the tests and the video? | Developer | Fri 4 Dec |
 
 ## Sources
