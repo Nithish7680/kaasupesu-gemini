@@ -152,6 +152,15 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-06 (a more human Gemini Live voice and a live-call ambience; the owner chose sample 10 by ear): ten real
+  openings recorded in Tamil and Hindi (`docs/private/voice-samples/`, not in git). Google's docs (read today) list
+  `gemini-3.8-live` as the current recommended GA Live model with native audio; `gemini-live-2.5-flash-native-audio` retires
+  13 Dec 2026 and is not open to this project in global; affective dialog was refused in asia-south1 and us-central1 ("not
+  yet supported"). The call now sets the language code (hi-IN, ta-IN, en-IN), asks for a local accent and a warm phone
+  manner, and has Gemini say the opening in its own words with every fact kept; the page plays a quiet brown-noise phone
+  line under the voice. Tests first and red (2), then `npm test` 275/275, arch 0, secrets 0. Real Gemini: the Hindi
+  WhatsApp call 8/8 and the Tamil refusal call 6/6, each hung up by itself. Not checked by ear: the ambience level.
+
 - 2026-12-06 (the call did not always hang up by itself; the owner's "fix the hang-up issue, call termination is not
   happening"): on the public link one WhatsApp call in three ended by the 20 s idle timer, because the page closed the call
   only when the goodbye's transcript arrived before the turn ended, and any cut-in cancelled it. Now the server decides:

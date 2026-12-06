@@ -256,3 +256,20 @@ test('a firm outcome ends the call after the goodbye; a vague one keeps the call
   const laterPromise = replay([heard('aprom call pannunga'), answerOutcome('o3', 'call_later'), heard('sari, 30 tak'), toolCall('p9', '30 tak'), AUDIO, DONE]);
   assert.deepEqual(ofType(laterPromise.effects, 'close'), [], 'a promise after a firm answer asks the WhatsApp question first');
 });
+
+// --- A human-sounding voice: the buyer's Indian locale, a local accent and natural words (chosen by ear on 6 Dec) -------
+test('the voice speaks the buyer\'s language with its Indian locale, a local accent and natural words', () => {
+  const cases = [[RAMESH_BILL, 'hi-IN', /RESPOND IN HINDI/, /Delhi/], [seedBill('priya'), 'ta-IN', /RESPOND IN TAMIL/, /Kongu Tamil/],
+    [seedBill('john'), 'en-IN', /RESPOND IN ENGLISH/, /Indian English/]];
+  for (const [bill, code, respond, accent] of cases) {
+    const setup = sessionSetup(ctx(bill));
+    const text = setup.config.systemInstruction;
+    assert.equal(setup.config.speechConfig.languageCode, code, code);
+    assert.match(text, respond);
+    assert.match(text, accent);
+    assert.match(text, /in your own natural, everyday spoken/, 'the opening in its own words, not read like a script');
+    assert.match(text, /Keep every name, amount, date and legal fact exactly as written/);
+    assert.doesNotMatch(text, /these lines, in this order, word for word/);
+    assert.match(text, /never robotic/);
+  }
+});

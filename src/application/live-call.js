@@ -55,6 +55,17 @@ const MAX_QUOTE_CHARS = 200;
 
 const lineText = (line) => line.speak?.text ?? line.text;
 
+// How KaasuPesu sounds, chosen by ear on 6 Dec from ten real recordings (sample 10): the buyer's Indian locale (Google's
+// language codes), a local accent asked for in words, and the opening in natural words instead of read like a script.
+// Affective dialog was refused for this project ("not yet supported"), so the tone comes from the instruction.
+const LANGUAGE_CODES = Object.freeze({ hi: 'hi-IN', ta: 'ta-IN', en: 'en-IN' });
+const ACCENTS = Object.freeze({
+  ta: 'RESPOND IN TAMIL. YOU MUST RESPOND UNMISTAKABLY IN TAMIL. Speak Tamil the way people in Tiruppur and Coimbatore speak on the phone: a natural Kongu Tamil accent, warm and relaxed, conversational, with English words where people use them. Never sound like a news reader.',
+  hi: 'RESPOND IN HINDI. YOU MUST RESPOND UNMISTAKABLY IN HINDI. Speak Hindi the way a friendly office person in Delhi speaks on the phone: warm, relaxed, conversational, with English words where people use them. Never sound like a news reader.',
+  en: 'RESPOND IN ENGLISH. YOU MUST RESPOND UNMISTAKABLY IN ENGLISH. Speak Indian English the way a friendly office person in Chennai speaks on the phone: warm, relaxed, conversational. Never sound like a news reader.',
+});
+const styleFor = (city) => `How you sound: like a warm, friendly person from ${city} talking on the phone. Natural pace, gentle rises and falls, a smile in the voice, short pauses between ideas. Respectful and calm, never flat, never robotic, never pushy.`;
+
 // Built only from the bill, the contact, the owner and the fixed lines: never from text that a browser sends.
 function instructionFor(ctx, opening, language) {
   const name = LANGUAGE_NAMES[language] ?? LANGUAGE_NAMES.en;
@@ -63,7 +74,7 @@ function instructionFor(ctx, opening, language) {
   return [
     `You are KaasuPesu, a polite automated assistant. You call a buyer about one unpaid bill for ${ctx.owner.business}, ${ctx.owner.city}.`,
     `Speak only ${name}, in short sentences. The buyer can mix languages. Answer in ${name}.`,
-    'Start the call by saying these lines, in this order, word for word:',
+    `Start the call by saying what these lines say, in this order, in your own natural, everyday spoken ${name}, the way a friendly person from ${ctx.owner.city} talks on the phone. Do not read them like a script. Keep every name, amount, date and legal fact exactly as written:`,
     ...opening.map((line, index) => `${index + 1}. ${lineText(line)}`),
     `Facts: the buyer is ${buyer} of ${ctx.contact.business}. The bill is ₹${rupees(ctx.bill.amount)}, dated ${dayMonth(ctx.bill.billDate)}.`,
     'Your goal is one date by which the buyer will pay.',
@@ -81,6 +92,8 @@ function instructionFor(ctx, opening, language) {
     `If the result of record_outcome is "recorded" and the intent is wrong_person, say that ${ctx.owner.business} will find the right person, thank the buyer and end the call.`,
     'If the result of record_outcome is "recorded" and the intent is vague, ask once more, politely, for one clear date.',
     'Never threaten. Never say an amount, a date, a fee or a legal claim that is not in these instructions.',
+    styleFor(ctx.owner.city),
+    ACCENTS[language] ?? ACCENTS.en,
     'If the buyer starts to speak, stop and listen.',
   ].join('\n');
 }
@@ -93,6 +106,7 @@ export function sessionSetup(ctx) {
     opening: replies,
     config: {
       responseModalities: ['AUDIO'],
+      speechConfig: { languageCode: LANGUAGE_CODES[state.language] ?? LANGUAGE_CODES.en },
       systemInstruction: instructionFor(ctx, replies, state.language),
       tools: [{ functionDeclarations: [RECORD_PROMISE, SEND_WHATSAPP_BILL, RECORD_OUTCOME] }],
       inputAudioTranscription: {},
