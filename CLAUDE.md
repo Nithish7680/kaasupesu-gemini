@@ -152,6 +152,15 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-06 (the owner's Tamil call looped: "டிசம்பர் எட்டு தான்" got "not recorded (unclear)" six times, and Gemini
+  called record_promise five times with no new words): the rules now read a number word after a month ("டிசம்பர் எட்டு",
+  "नवंबर तीस"), Tamil "நாளான்னைக்கு" (day after tomorrow) and "இன்னைக்கு"/"inniki" (today), and Hindi "kal" with a future
+  verb ("kal de dunga"; "kal hi kar diya" is still paid). Gemini is told the demo's today (Friday, 20 November 2026; it had
+  said 8 December for "day after tomorrow") and to call record_promise once per answer; a call with no new words is told
+  to wait. Tests first and red (3), then `npm test` 278/278, arch 0, secrets 0. Real Gemini, Priya in Tamil: "டிசம்பர் எட்டு
+  தான்" recorded 8 December and "நாளான்னைக்கு…" 22 November, each at the first record_promise, then the WhatsApp bill
+  and the hang-up.
+
 - 2026-12-06 (the call's background is a street market, the owner's file): "Indian street market - crowd voices &
   traffic" (Charlie Atanasyan, from the owner's Downloads) became `public/sounds/street-market-ambience.mp3` (mono, 48 kbps,
   -30 LUFS, 1.5 s fades, 590 KB), served by `server.js` and looped by the live client from a random point, in place of

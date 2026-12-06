@@ -64,6 +64,8 @@ const ACCENTS = Object.freeze({
   hi: 'RESPOND IN HINDI. YOU MUST RESPOND UNMISTAKABLY IN HINDI. Speak Hindi the way a friendly office person in Delhi speaks on the phone: warm, relaxed, conversational, with English words where people use them. Never sound like a news reader.',
   en: 'RESPOND IN ENGLISH. YOU MUST RESPOND UNMISTAKABLY IN ENGLISH. Speak Indian English the way a friendly office person in Chennai speaks on the phone: warm, relaxed, conversational. Never sound like a news reader.',
 });
+// The demo's pinned today, so Gemini's "day after tomorrow" matches the code's (the 6 Dec call said 8 December for 22 November).
+const weekdayOf = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
 const styleFor = (city) => `How you sound: like a warm, friendly person from ${city} talking on the phone. Natural pace, gentle rises and falls, a smile in the voice, short pauses between ideas. Respectful and calm, never flat, never robotic, never pushy.`;
 
 // Built only from the bill, the contact, the owner and the fixed lines: never from text that a browser sends.
@@ -77,7 +79,9 @@ function instructionFor(ctx, opening, language) {
     `Start the call by saying what these lines say, in this order, in your own natural, everyday spoken ${name}, the way a friendly person from ${ctx.owner.city} talks on the phone. Do not read them like a script. Keep every name, amount, date and legal fact exactly as written:`,
     ...opening.map((line, index) => `${index + 1}. ${lineText(line)}`),
     `Facts: the buyer is ${buyer} of ${ctx.contact.business}. The bill is ₹${rupees(ctx.bill.amount)}, dated ${dayMonth(ctx.bill.billDate)}.`,
+    `Today is ${weekdayOf(ctx.today)}, ${dayMonth(ctx.today)} ${ctx.today.slice(0, 4)}. Work out "today", "tomorrow" and "the day after tomorrow" from this date.`,
     'Your goal is one date by which the buyer will pay.',
+    'Call record_promise once for each answer of the buyer. Never call it again before the buyer speaks again.',
     'When the buyer names a date, call record_promise with the exact words of the buyer. Say nothing about the promise until the result arrives.',
     `If the result of record_promise is "recorded", repeat the date, then ask, word for word: ${fixed('offerBill')}`,
     'When the buyer answers that question, call send_whatsapp_bill with the exact words of the buyer. Say nothing about the bill until the result arrives.',
@@ -157,6 +161,12 @@ function decide(state, call, today) {
   if (known) return { state, effects: [toolResponse(call, known)] };
   if (call.name === SEND_WHATSAPP_BILL.name) return decideBill(state, call);
   if (call.name === RECORD_OUTCOME.name) return decideOutcome(state, call);
+  // No new words since the last answer: Gemini called again on its own (the 6 Dec loop). It is told to wait, not that the
+  // date was unclear, which made it ask the buyer for a "firm date" again and again.
+  if (!state.heard.trim()) {
+    const response = { result: 'not_recorded', reason: 'no_new_words: wait for the buyer to speak' };
+    return { state: { ...state, pending: null, handled: { ...state.handled, [call.id]: response } }, effects: [toolResponse(call, response)] };
+  }
   const reply = classifyReply(state.heard, today);
   const response = reply.intent === 'promised'
     ? { result: 'recorded', date: reply.date, say_date: dayMonth(reply.date) }

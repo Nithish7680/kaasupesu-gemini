@@ -273,3 +273,18 @@ test('the voice speaks the buyer\'s language with its Indian locale, a local acc
     assert.match(text, /never robotic/);
   }
 });
+
+test('Gemini knows the demo\'s today, and calls record_promise once for each answer of the buyer', () => {
+  const text = sessionSetup(ctx(RAMESH_BILL)).config.systemInstruction;
+  assert.match(text, /Today is Friday, 20 November 2026\./);
+  assert.match(text, /Call record_promise once for each answer of the buyer/);
+});
+
+test('a record_promise with no new words from the buyer is told to wait, not that the date was unclear', () => {
+  const { effects } = replay([heard('30 tareekh tak kar denge'), toolCall('p1', 'x'), heard('nahi pata'), toolCall('p2', 'x'), toolCall('p3', 'x')]);
+  const responses = ofType(effects, 'toolResponse').map((effect) => effect.response);
+  assert.equal(responses.length, 2, 'the third call waits for words');
+  const { state } = replay([heard('30 tareekh tak kar denge'), toolCall('p1', 'x'), toolCall('p2', 'x')]);
+  const waited = resolvePending(state, TODAY);
+  assert.deepEqual(ofType(waited.effects, 'toolResponse')[0].response, { result: 'not_recorded', reason: 'no_new_words: wait for the buyer to speak' });
+});

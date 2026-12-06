@@ -116,9 +116,11 @@ const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep
 const ORDINAL = '(?:st|nd|rd|th)?';
 const DAY_WORD = '(?:aam\\s|am\\s)?(?:thethi|thedhi|tethi|theti|tareekh|tarikh|tarik|tareek|tarekh|date)';
 const RELATIVE = [
-  [/\b(?:day after tomorrow|parson)\b/, 2],
+  [/\b(?:day after tomorrow|parson|nalaannaikku|naalaannaikku|nalannaikku|naalannaikku|nalanaikku)\b/, 2],
   [/\b(?:tomorrow|kal tak|naalaikku|naalai)\b/, 1],
-  [/\b(?:today|aaj|indru|inniku)\b/, 0],
+  // Hindi "kal" is yesterday or tomorrow: with a future verb it is tomorrow ("kal de dunga"), never "kal hi kar diya".
+  [/\bkal\b(?=.*\b(?:dunga|dungi|denge|karenge|kar dunga|kar denge|de dunga|de denge|bhej dunga|bhej denge)\b)/, 1],
+  [/\b(?:today|aaj|indru|inniku|inniki|innaikku|innikku|innaiku)\b/, 0],
   [/\b(?:yesterday|nethu|neththu)\b/, -1],
 ];
 const monthNumber = (word) => MONTH_KEYS.indexOf(word.slice(0, 3)) + 1;
@@ -324,13 +326,16 @@ const NATIVE_TO_ROMAN = Object.freeze([
   ['अक्टूबर', 'october'], ['अक्तूबर', 'october'], ['नवंबर', 'november'], ['नवम्बर', 'november'],
   ['दिसंबर', 'december'], ['दिसम्बर', 'december'],
   ['कर देंगे', 'kar denge'], ['दे देंगे', 'de denge'], ['भेज देंगे', 'bhej denge'], ['कर दूंगा', 'kar dunga'],
-  ['कर दूँगा', 'kar dunga'], ['करेंगे', 'karenge'], ['देंगे', 'denge'], ['पेमेंट', 'payment'], ['ट्रांसफर', 'transfer'],
+  ['कर दूँगा', 'kar dunga'], ['दे दूंगा', 'de dunga'], ['दे दूँगा', 'de dunga'], ['दूंगा', 'dunga'], ['दूँगा', 'dunga'],
+  ['करेंगे', 'karenge'], ['देंगे', 'denge'], ['पेमेंट', 'payment'], ['ट्रांसफर', 'transfer'],
   ['कर दिया', 'kar diya'], ['हो गया', 'ho gaya'], ['बाद में', 'baad mein'],
   ['नहीं', 'nahi'], ['नहिं', 'nahi'], ['नही', 'nahi'], ['मत', 'mat'], ['मुश्किल', 'mushkil'],
   ['शायद', 'shayad'], ['कोशिश', 'koshish'], ['देखते', 'dekhte'], ['देखेंगे', 'dekhenge'],
   ['ஜனவரி', 'january'], ['பிப்ரவரி', 'february'], ['மார்ச்', 'march'], ['ஏப்ரல்', 'april'], ['ஜூன்', 'june'],
   ['ஜூலை', 'july'], ['ஆகஸ்ட்', 'august'], ['செப்டம்பர்', 'september'], ['அக்டோபர்', 'october'],
   ['நவம்பர்', 'november'], ['டிசம்பர்', 'december'],
+  ['நாளான்னைக்கு', 'day after tomorrow'], ['நாளன்னைக்கு', 'day after tomorrow'], ['நாளைமறுநாள்', 'day after tomorrow'],
+  ['இன்னைக்கு', 'inniku'], ['இன்னிக்கு', 'inniku'], ['இன்றைக்கு', 'inniku'],
   ['தேதி', 'thethi'], ['ஆம்', 'aam'], ['க்குள்', 'kkulla'], ['குள்', 'kulla'], ['நாளைக்கு', 'naalaikku'],
   ['நாளை', 'naalai'], ['இன்று', 'indru'],
   ['கொடு', 'kudukkuren'], ['குடு', 'kudukkuren'], ['தரேன்', 'tharen'], ['பண்ணிடு', 'pannidren'],
@@ -349,12 +354,33 @@ const DAY_AS_NUMBER = new Map([
   ...HINDI_DAYS.flatMap((word, day) => (word ? [[word, String(day)]] : [])),
   ...TAMIL_DAYS.flatMap((word, day) => (word ? [[word, `${day}-ஆம்`]] : [])),
 ]);
+// Tamil days as plain numbers, as people say them after a month ("டிசம்பர் எட்டு", the 6 Dec call), with spoken forms.
+const TAMIL_CARDINALS = [[1, 'ஒன்று', 'ஒண்ணு'], [2, 'இரண்டு', 'ரெண்டு'], [3, 'மூன்று', 'மூணு'], [4, 'நான்கு', 'நாலு'],
+  [5, 'ஐந்து', 'அஞ்சு'], [6, 'ஆறு'], [7, 'ஏழு'], [8, 'எட்டு'], [9, 'ஒன்பது'], [10, 'பத்து'], [11, 'பதினொன்று', 'பதினொண்ணு'],
+  [12, 'பன்னிரண்டு', 'பன்னெண்டு'], [13, 'பதிமூன்று', 'பதின்மூன்று', 'பதிமூணு'], [14, 'பதினான்கு', 'பதினாலு'],
+  [15, 'பதினைந்து', 'பதினஞ்சு'], [16, 'பதினாறு'], [17, 'பதினேழு'], [18, 'பதினெட்டு'], [19, 'பத்தொன்பது'], [20, 'இருபது'],
+  [21, 'இருபத்தொன்று', 'இருபத்தொண்ணு'], [22, 'இருபத்திரண்டு', 'இருபத்திரெண்டு'], [23, 'இருபத்துமூன்று', 'இருபத்திமூணு'],
+  [24, 'இருபத்துநான்கு', 'இருபத்திநாலு'], [25, 'இருபத்தைந்து', 'இருபத்தஞ்சு'], [26, 'இருபத்தாறு'], [27, 'இருபத்தேழு'],
+  [28, 'இருபத்தெட்டு'], [29, 'இருபத்தொன்பது'], [30, 'முப்பது'], [31, 'முப்பத்தொன்று', 'முப்பத்தொண்ணு']];
+const DAY_NUMBER_AFTER_MONTH = new Map([
+  ...TAMIL_CARDINALS.flatMap(([day, ...words]) => words.map((word) => [word, String(day)])),
+  ...TAMIL_DAYS.flatMap((word, day) => (word ? [[word, String(day)]] : [])),
+  ...HINDI_DAYS.flatMap((word, day) => (word ? [[word, String(day)]] : [])),
+]);
+const NATIVE_MONTHS = NATIVE_DATE_WORDS.filter((word) => /^(?:january|february|march|april|may|june|july|august|september|october|november|december)$/
+  .test(NATIVE_TO_ROMAN.find(([native]) => native === word)[1]));
+const DAY_WORD_AFTER_MONTH = new RegExp(`(${NATIVE_MONTHS.join('|')})\\s*(${[...DAY_NUMBER_AFTER_MONTH.keys()]
+  .sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}\\p{M}])`, 'gu');
+const STANDALONE_KAL = /(?<![\p{L}\p{M}])कल(?![\p{L}\p{M}])/gu; // "कल", never the "कल" inside "कल्पना"
+
 const DAY_WORD_BEFORE_DATE = new RegExp(`(?<![\\p{L}\\p{M}])(${[...DAY_AS_NUMBER.keys()].sort((a, b) => b.length - a.length)
   .join('|')})(?=\\s*(?:${NATIVE_DATE_WORDS.join('|')}))`, 'gu');
 
 export function romanise(text) {
   const digits = String(text ?? '').replace(DEVANAGARI_DIGIT, (digit) => String(digit.charCodeAt(0) - 0x0966))
-    .replace(DAY_WORD_BEFORE_DATE, (word) => DAY_AS_NUMBER.get(word));
+    .replace(DAY_WORD_AFTER_MONTH, (all, month, word) => `${month} ${DAY_NUMBER_AFTER_MONTH.get(word)}`)
+    .replace(DAY_WORD_BEFORE_DATE, (word) => DAY_AS_NUMBER.get(word))
+    .replace(STANDALONE_KAL, ' kal ');
   return NATIVE_TO_ROMAN.reduce((out, [native, roman]) => out.split(native).join(` ${roman} `), digits);
 }
 

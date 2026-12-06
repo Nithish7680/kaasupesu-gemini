@@ -724,3 +724,21 @@ test('every line KaasuPesu speaks carries a tone for the voice, and no tag reach
   assert.equal(buyerLine('confirmPromise', 'hi', vars).speak.tone, 'cheerfully');
   assert.equal(buyerLine('greeting', 'hi', vars).speak.tone, 'warmly');
 });
+
+test('the 6 Dec Tamil call: "டிசம்பர் எட்டு", "நாளான்னைக்கு", "இன்னைக்கு" and Hindi "kal de dunga" are promises', () => {
+  const promised = [
+    ['டிசம்பர் எட்டு தான்.', '2026-12-08'], ['டிசம்பர் எட்டு தான் உறுதியான தேதி.', '2026-12-08'],
+    ['டிசம்பர் எட்டாம் தேதி கட்டிடுறேன்', '2026-12-08'], ['नवंबर तीस तक दे दूंगा', '2026-11-30'],
+    ['நான் நாளான்னைக்கு கிளியர் பண்ணிடுறேன்.', '2026-11-22'], ['nalaannaikku kattiduren', '2026-11-22'],
+    ['இன்னைக்கு கட்டிடுறேன்', '2026-11-20'], ['inniki kattiduren', '2026-11-20'],
+    ['kal de dunga', '2026-11-21'], ['कल दे दूंगा', '2026-11-21'],
+  ];
+  for (const [text, date] of promised) {
+    const reply = classifyReply(text, TODAY);
+    assert.equal(reply.intent, 'promised', text);
+    assert.equal(reply.date, date, text);
+  }
+  assert.equal(classifyReply('payment kal hi kar diya', TODAY).intent, 'paid', '"kal" with a past verb is still paid');
+  assert.notEqual(classifyReply('டிசம்பர் எட்டு வரைக்கும் முடியாது', TODAY).intent, 'promised', 'a negated date is never a promise');
+  assert.notEqual(classifyReply('பண்ணிடலாம், அன்னைக்கு பண்ணிடலாம்', TODAY).intent, 'promised', 'no date, no promise');
+});
