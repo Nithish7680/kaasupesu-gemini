@@ -12,7 +12,7 @@ const SERVER = fileURLToPath(new URL('../server.js', import.meta.url));
 
 // Keys are always given explicitly, so a developer's own .env never decides the result.
 function start(port, keys = {}) {
-  const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', OPENAI_API_KEY: '', WISPR_API_KEY: '', ELEVENLABS_API_KEY: '',
+  const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', OPENAI_API_KEY: '', ELEVENLABS_API_KEY: '',
     LIVE_CALLS: '', ...keys };
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   return new Promise((resolve, reject) => {
@@ -41,12 +41,14 @@ test('with no keys, the page opens at any address, as a judge may open the Docke
   assert.equal(await statusFor(8791, 'localhost:8791'), 200);
   const tts = await fetch('http://127.0.0.1:8791/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"hello","language":"en-IN"}' });
   assert.equal(tts.status, 503); // no ElevenLabs key: the browser's voice speaks
+  const stt = await fetch('http://127.0.0.1:8791/api/stt', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: 'RIFF' });
+  assert.equal(stt.status, 404); // no speech-to-text route: the browser's own recognition hears the owner
 });
 
 test('with an OpenAI key set, only 127.0.0.1 and localhost are answered, and the voice stays off', async (t) => {
   const child = await start(8792, { OPENAI_API_KEY: 'test-placeholder' });
   t.after(() => child.kill());
-  assert.deepEqual(await configFor(8792), { stt: false, tts: false, llm: true, live: false });
+  assert.deepEqual(await configFor(8792), { tts: false, llm: true, live: false });
   assert.equal(await statusFor(8792, '192.168.1.20:8792'), 403);
   assert.equal(await statusFor(8792, 'localhost:8792'), 200);
   assert.equal(await statusFor(8792, '127.0.0.1:8792'), 200);
@@ -55,7 +57,7 @@ test('with an OpenAI key set, only 127.0.0.1 and localhost are answered, and the
 test('an ElevenLabs key alone turns on only the voice, and the address rule with it', async (t) => {
   const child = await start(8794, { ELEVENLABS_API_KEY: 'test-placeholder' });
   t.after(() => child.kill());
-  assert.deepEqual(await configFor(8794), { stt: false, tts: true, llm: false, live: false });
+  assert.deepEqual(await configFor(8794), { tts: true, llm: false, live: false });
   assert.equal(await statusFor(8794, '192.168.1.20:8794'), 403);
   const odd = await fetch('http://127.0.0.1:8794/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"hello","language":"en-IN","tone":"shouting"}' });
   assert.equal(odd.status, 400); // a tone the lines never use is refused before ElevenLabs is asked

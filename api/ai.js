@@ -2,7 +2,7 @@
 // Keys come from the Vercel project's Environment Variables and never reach the browser; with none set, every route
 // answers as the keyless demo does. The checks repeat server.js's routes (which `npm start` and the Docker image use)
 // and share src/ai.js's request builders and answer checks; only this HTTP glue is repeated, so server.js and the
-// Docker image stay as they are. Wispr listening is not offered here: it has no key.
+// Docker image stay as they are.
 import * as ai from '../src/ai.js';
 
 const TIMEOUT_MS = 20_000;
@@ -118,7 +118,7 @@ async function classify(request, { openai }) {
 }
 
 const ROUTES = {
-  'GET config': (request, { openai, elevenlabs }) => reply(200, { stt: false, tts: Boolean(elevenlabs), llm: Boolean(openai) }),
+  'GET config': (request, { openai, elevenlabs }) => reply(200, { tts: Boolean(elevenlabs), llm: Boolean(openai) }),
   'POST tts': speak,
   'POST extract': extract,
   'POST classify': classify,

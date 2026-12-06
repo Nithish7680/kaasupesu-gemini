@@ -251,7 +251,7 @@ const YES_WORDS = new Set([
   'sure', 'correct', 'theek', 'thik', 'bhej', 'bhejo', 'send', 'anuppu', 'anuppunga', 'confirm', 'done',
 ]);
 
-// Wispr may write Tamil in Tamil script and Hindi in Devanagari, so these words are matched as written. The no
+// Speech-to-text may write Tamil in Tamil script and Hindi in Devanagari, so these words are matched as written. The no
 // list mirrors the Roman one (no, later, wait, wrong, cancel, stop). "ना" is left out on purpose: in "भेज दो ना"
 // it softens a yes.
 const NATIVE_NO_WORDS = new Set([
@@ -259,7 +259,7 @@ const NATIVE_NO_WORDS = new Set([
   'கேன்சல்', 'ஸ்டாப்', 'வெயிட்',
   'नहीं', 'नही', 'मत', 'बाद', 'रुको', 'रुकिए', 'रुकें', 'गलत', 'ग़लत', 'नो', 'कैंसल', 'स्टॉप', 'वेट',
 ]);
-// Wispr Flow may also write the owner's Tamil "aamaa" and "pannu" in Devanagari ("आमा कल बना" for "aamaa, call pannu",
+// Speech-to-text may also write the owner's Tamil "aamaa" and "pannu" in Devanagari ("आमा कल बना" for "aamaa, call pannu",
 // and "कल्पना", twice in rehearsals, for "call pannu").
 const NATIVE_YES_WORDS = new Set([
   'ஆமா', 'ஆமாம்', 'சரி', 'பண்ணு', 'பண்ணுங்க', 'அனுப்புங்க', 'हाँ', 'हां', 'जी', 'ठीक', 'भेज', 'भेजो', 'भेजिए',

@@ -14,7 +14,6 @@ export const TRANSITION = Object.freeze({
   'src/lines.js': 'domain',
   'src/parse.js': 'domain',
   'src/flows.js': 'application',
-  'src/audio.js': 'adapters/browser',
   'src/ai.js': 'adapters/server',
 });
 // What each layer may import. Only the server side may import node: modules and npm packages.

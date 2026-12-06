@@ -14,7 +14,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FAKE = Object.freeze({
   OPENAI_API_KEY: `sk-proj-${'A1b2C3d4'.repeat(6)}`,
   ELEVENLABS_API_KEY: `sk_${'0a1b2c3d'.repeat(6)}`,
-  WISPR_API_KEY: `fl-${'Z9y8X7w6'.repeat(5)}`,
 });
 
 // The samples are put together at run time, so this file does not trip its own scan.

@@ -1,5 +1,5 @@
-// Local server for the KaasuPesu prototype. Serves the screen and, when keys are set in .env, forwards speech
-// to Wispr Flow, reading to OpenAI and voice to ElevenLabs. Listens on 127.0.0.1 unless HOST says otherwise (the
+// Local server for the KaasuPesu prototype. Serves the screen and, when keys are set in .env, forwards reading
+// to OpenAI and voice to ElevenLabs. Listens on 127.0.0.1 unless HOST says otherwise (the
 // Docker image sets 0.0.0.0 and never gets keys); keys never reach the browser. With LIVE_CALLS=1 it also relays
 // live calls to Gemini Live, signed in with the login of the machine.
 import http from 'node:http';
@@ -19,7 +19,6 @@ loadEnv(path.join(ROOT, '.env'));
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT) || 8787;
 const OPENAI_KEY = process.env.OPENAI_API_KEY ?? '';
-const WISPR_KEY = process.env.WISPR_API_KEY ?? '';
 const ELEVENLABS_KEY = process.env.ELEVENLABS_API_KEY ?? '';
 // Live calls need an explicit switch and a Google Cloud project. They sign in with the login of the machine: no key.
 const GCP_PROJECT = process.env.GOOGLE_CLOUD_PROJECT ?? '';
@@ -33,9 +32,7 @@ const LIVE_CALL_MAX_MS = wholeNumber(process.env.LIVE_CALL_MAX_S, 300) * 1000;
 // A public service's own names, without a port (Cloud Run gives each service two): PUBLIC_HOST=a.run.app,b.run.app
 const PUBLIC_HOSTS = (process.env.PUBLIC_HOST ?? '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean);
 const TIMEOUT_MS = 20_000;
-const LIMITS = { json: 16 * 1024, audio: 5 * 1024 * 1024, text: 2000, speech: 1000, asked: 300, contacts: 50 };
-// Names Wispr should spell right: every saved contact and business, and the owner's own.
-const STT_DICTIONARY = [...CONTACTS.flatMap((c) => [c.name, c.business]), OWNER.business, OWNER.city];
+const LIMITS = { json: 16 * 1024, text: 2000, speech: 1000, asked: 300, contacts: 50 };
 const JS = 'text/javascript; charset=utf-8';
 const STATIC = new Map([
   ['/', ['public/index.html', 'text/html; charset=utf-8']],
@@ -43,7 +40,6 @@ const STATIC = new Map([
   ['/src/lines.js', ['src/lines.js', JS]],
   ['/src/parse.js', ['src/parse.js', JS]],
   ['/src/flows.js', ['src/flows.js', JS]],
-  ['/src/audio.js', ['src/audio.js', JS]],
   ['/src/adapters/browser/screen.js', ['src/adapters/browser/screen.js', JS]],
   ['/src/adapters/browser/live-client.js', ['src/adapters/browser/live-client.js', JS]],
   ['/src/adapters/browser/capture-worklet.js', ['src/adapters/browser/capture-worklet.js', JS]],
@@ -121,9 +117,9 @@ async function sendStatic(res, pathname) {
   res.end(data);
 }
 
-// --- OpenAI, Wispr Flow and ElevenLabs -----------------------------------------------------------
+// --- OpenAI and ElevenLabs -----------------------------------------------------------------------
 
-const bearer = (key) => ({ Authorization: `Bearer ${key}` }); // OpenAI and Wispr; ElevenLabs takes an xi-api-key header
+const bearer = (key) => ({ Authorization: `Bearer ${key}` }); // OpenAI; ElevenLabs takes an xi-api-key header
 
 // One POST to a provider. Failures are logged here (never the key) and reach the browser as a 502.
 async function callProvider(label, url, auth, body) {
@@ -148,23 +144,6 @@ async function callProvider(label, url, auth, body) {
 }
 
 const jsonOf = (response) => response.json().catch(() => null);
-
-// The browser sends 16 kHz WAV plus who is speaking (lang) and the question KaasuPesu just asked (asked).
-async function handleStt(req, res) {
-  if (!WISPR_KEY) throw new HttpError(503, 'stt_not_configured');
-  const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
-  if (type !== 'audio/wav') throw new HttpError(415, 'wav_required');
-  const params = new URL(req.url ?? '/', `http://${HOST}`).searchParams;
-  const lang = params.get('lang') ?? '';
-  if (!Object.hasOwn(ai.LISTEN_LANGUAGES, lang)) throw new HttpError(400, 'bad_language');
-  const audio = await readBody(req, LIMITS.audio);
-  if (audio.toString('latin1', 0, 4) !== 'RIFF' || audio.toString('latin1', 8, 12) !== 'WAVE') throw new HttpError(400, 'not_wav');
-  const asked = (params.get('asked') ?? '').slice(0, LIMITS.asked);
-  const body = ai.buildSttBody(audio, ai.LISTEN_LANGUAGES[lang], { dictionary: STT_DICTIONARY, asked });
-  const result = ai.readSttResult(await jsonOf(await callProvider('wispr', ai.WISPR_STT_URL, bearer(WISPR_KEY), body)));
-  if (!result) throw new HttpError(502, 'stt_unusable');
-  sendJson(res, 200, result);
-}
 
 async function handleTts(req, res) {
   if (!ELEVENLABS_KEY) throw new HttpError(503, 'tts_not_configured');
@@ -222,13 +201,11 @@ async function handleLiveTicket(req, res) {
   sendJson(res, 200, { ticket: tickets.issue(result.ctx) });
 }
 
-// Wispr listening is offered only with GPT reading on: Wispr may write Tamil or Devanagari, which the rules can't read.
 const ROUTES = {
   'GET /api/config': (req, res) => sendJson(res, 200, {
-    stt: Boolean(WISPR_KEY && OPENAI_KEY), tts: Boolean(ELEVENLABS_KEY), llm: Boolean(OPENAI_KEY), live: LIVE_ON,
+    tts: Boolean(ELEVENLABS_KEY), llm: Boolean(OPENAI_KEY), live: LIVE_ON,
   }),
   'POST /api/live/ticket': handleLiveTicket,
-  'POST /api/stt': handleStt,
   'POST /api/tts': handleTts,
   'POST /api/extract': handleExtract,
   'POST /api/classify': handleClassify,
@@ -237,7 +214,7 @@ const ROUTES = {
 // With a key set, only answer requests addressed to this machine, so a DNS-rebinding page cannot spend it.
 // Without keys there is nothing to spend, and a judge may open the Docker port by IP.
 const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, ...PUBLIC_HOSTS]);
-const CHECK_HOST = Boolean(OPENAI_KEY || WISPR_KEY || ELEVENLABS_KEY || LIVE_ON);
+const CHECK_HOST = Boolean(OPENAI_KEY || ELEVENLABS_KEY || LIVE_ON);
 
 export const server = http.createServer(async (req, res) => {
   try {
@@ -286,7 +263,7 @@ server.listen(PORT, HOST, () => {
   console.log(`KaasuPesu prototype: http://${SHOWN_HOST}:${PORT}`);
   const voice = ELEVENLABS_KEY ? `ElevenLabs (${ai.TTS_MODEL})` : 'browser';
   const reading = OPENAI_KEY ? `OpenAI (${ai.MODEL})` : 'built-in rules';
-  console.log(`  listening: ${WISPR_KEY && OPENAI_KEY ? 'Wispr Flow' : 'browser'} · voice: ${voice} · reading: ${reading}`);
+  console.log(`  listening: browser · voice: ${voice} · reading: ${reading}`);
   if (!OPENAI_KEY) console.log('  OpenAI key not set: GPT reading is off (see the README, "Environment variables").');
   if (!ELEVENLABS_KEY) console.log(`  ElevenLabs key not set: the browser's voice speaks (see the README, "Environment variables").`);
   console.log(LIVE_ON ? `  live calls: Gemini Live (${GCP_PROJECT}, ${GCP_LOCATION})`

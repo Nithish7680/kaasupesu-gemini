@@ -1,4 +1,4 @@
-// Server-side helpers for the keyed path: request builders and response readers for OpenAI, Wispr Flow and ElevenLabs.
+// Server-side helpers for the keyed path: request builders and response readers for OpenAI and ElevenLabs.
 // Pure functions, tested without network. Any failure returns null; the caller then falls back to the rules
 // in parse.js, and flows.js re-checks whatever a model returns.
 import { INTENTS } from './parse.js';
@@ -10,11 +10,8 @@ export const TTS_STABILITY = 0.5; // the "Natural" setting: expressive, without 
 export { VOICE_TONES };
 export const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 export const ELEVENLABS_TTS_URL = 'https://api.elevenlabs.io/v1/text-to-speech';
-export const WISPR_STT_URL = 'https://platform-api.wisprflow.ai/api/v1/dash/api';
 export const TONES = Object.freeze(['calm', 'annoyed', 'unsure']);
 export const LANGUAGE_CODES = Object.freeze(['hi-IN', 'ta-IN', 'en-IN']);
-// What Wispr listens for: the owner speaks Tanglish; each buyer speaks their saved language, often mixed with English.
-export const LISTEN_LANGUAGES = Object.freeze({ owner: ['ta', 'en'], hi: ['hi', 'en'], ta: ['ta', 'en'], en: ['en'] });
 // The voice KaasuPesu speaks each language with, from the ElevenLabs library: voices made for human-sounding calls.
 const HINDI_VOICE = 'kiaJRdXJzloFWi6AtFBf'; // Tarini, calm and assertive, made for collection and follow-up calls
 const TAMIL_VOICE = 'mGboHvCVOXWYeFL8KTR0'; // Yazhini, friendly and warm, made for human-like calling agents
@@ -127,22 +124,6 @@ export function validateExtraction(x) {
     billDateText: clean(x.bill_date_text, LIMITS.dateText),
     language: ['hi', 'ta', 'en'].includes(x.call_language) ? x.call_language : null,
   };
-}
-
-// Wispr Flow speech-to-text: base64 16 kHz WAV, the languages to expect, and context that helps it get names
-// and short answers right: the contact names, and the question KaasuPesu just asked.
-export function buildSttBody(wavBytes, languages, { dictionary, asked = '' }) {
-  const conversation = asked ? { conversation: { id: 'kaasupesu', messages: [{ role: 'assistant', content: asked }] } } : {};
-  return {
-    audio: Buffer.from(wavBytes).toString('base64'),
-    language: languages,
-    context: { app: { name: 'KaasuPesu', type: 'ai' }, dictionary_context: dictionary, ...conversation },
-  };
-}
-
-export function readSttResult(json) {
-  if (typeof json?.text !== 'string') return null;
-  return { transcript: json.text.trim(), language: typeof json.detected_language === 'string' ? json.detected_language : null };
 }
 
 // ElevenLabs text-to-speech: the voice for the line's language, MP3 unless a format is given, and the line's tone as

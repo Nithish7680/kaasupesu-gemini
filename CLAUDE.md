@@ -65,6 +65,10 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
   words; the tool takes the raw date phrase and code resolves it against the pinned 20 Nov 2026.
 - **The legal line is decided by `legalLineApplies` before the session** and goes into the instructions only when true.
 - **On an interruption the browser flushes its playback queue**, or the agent seems to keep talking.
+- **Wispr Flow is out of the build (6 Dec, the owner's request).** It was the Wispr entry's listening vendor. Gemini
+  Live hears the buyer; the browser's own speech recognition (or the text box) hears the owner. Removed: `/api/stt`,
+  the Wispr request helpers in `src/ai.js`, `src/audio.js`, the page's recorder path, `WISPR_API_KEY` and every Wispr
+  label. `docs/` keeps the history.
 
 ### Open (needed from the owner; the full list is "Open decisions" in `docs/STACK.md`)
 1. The coupon (read 2 Dec in `Billing > Credits` on the owner's billing account): ₹9,244.13 (USD 100), one-time,
@@ -130,6 +134,14 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 - Notes follow the ASD-STE100 Issue 9 rules, self-checked. Never write "compliant" or "certified".
 
 ## Verification log
+
+- 2026-12-06 (Wispr Flow removed, at the owner's "remove the wispr flow from the build"): tests changed first and
+  red (5 failed: `/api/stt` answered 503, not 404, and `/api/config` still carried `stt`), then `npm test` **223/223**
+  (the Wispr and WAV tests went with their code). arch-scan 15 files, 0 violations; secret scan 0 findings;
+  `git grep -i wispr` finds nothing outside `docs/` and `CLAUDE.md`. Keyless browser check in headless Chromium: **4/4**,
+  zero console errors. `public/app.js` is now 770 lines; its ratchet stays 855, because the architecture test pins it.
+  Not checked: a live call (no live code changed), the keyed path with real keys (`npm run smoke`), and the Cloud Run
+  service, which runs the old image (with the Wispr labels) until it is deployed again.
 
 - 2026-12-03 (deployed to Cloud Run, at the owner's "go ahead with the deploy"): live at
   https://kaasupesu-jqslytrbgq-el.a.run.app (also https://kaasupesu-231316941695.asia-south1.run.app), from `b3321e0`

@@ -1,13 +1,12 @@
 // The KaasuPesu screen: owner chat, call simulator and bills. Vanilla JS over the same pure modules the tests
 // drive (src/flows.js). App data is never mutated: update() swaps in a new object and re-renders.
-// Device handles (microphone, recorder), the dictation timer and the speech queue are the only mutable pieces, by
+// Device handles (speech recognition), the dictation timer and the speech queue are the only mutable pieces, by
 // necessity.
 import {
   TODAY, OWNER, CONTACTS, BILLS, OWNER_SCRIPT, SAMPLE_REPLIES, SAMPLE_YES_NO, INTENT_LABELS,
   ownerLines, rupees, dayMonth, shortDate,
 } from '/src/lines.js';
 import { daysBetween } from '/src/parse.js';
-import { WAV_RATE, encodeWav } from '/src/audio.js';
 import { setUpScreen } from '/src/adapters/browser/screen.js';
 import { openLiveCall } from '/src/adapters/browser/live-client.js';
 import { applyLiveEvent, liveStats, liveStatus, startLiveCall } from '/src/application/live-turns.js';
@@ -20,10 +19,9 @@ const SILENCE_SECONDS = 8; // what the "stay silent" button stands for
 const SPEECH_TIMEOUT_MS = 20000;
 const TOAST_MS = 4000;
 const WA_NOTICE_MS = 6000; // how long the WhatsApp notification stays on the buyer's phone
-const DICTATION_SEND_MS = 800; // Wispr Flow puts its transcript in the box in one go; send it once it has settled
-// Typing adds one character per input event; a dictation app such as Wispr Flow inserts the whole transcript at once.
+const DICTATION_SEND_MS = 800; // a dictation app puts its transcript in the box in one go; send it once it has settled
+// Typing adds one character per input event; a dictation app inserts the whole transcript at once.
 const DICTATED_INPUTS = new Set(['insertFromPaste', 'insertFromDrop', 'insertReplacementText']);
-const ASKED_MAX_CHARS = 300; // the server's limit for the question sent to Wispr as context
 const FREE_TEXT_STEPS = new Set(['idle', 'collecting', 'correcting', 'ready']);
 const SAMPLES_BY_PHASE = { awaitDate: SAMPLE_REPLIES, awaitBillOffer: SAMPLE_YES_NO };
 const LANGUAGE_LABEL = { hi: 'Hindi', ta: 'Tamil', en: 'English' };
@@ -48,7 +46,7 @@ const $tabs = document.querySelectorAll('[data-tab]');
 
 let app = {
   tab: 'owner',
-  config: { stt: false, tts: false, llm: false, live: false },
+  config: { tts: false, llm: false, live: false },
   sound: true,
   busy: false,
   listening: null,
@@ -105,12 +103,6 @@ function notifyWhatsApp(bill, state) {
 
 async function postJson(url, body) {
   const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  return response.json();
-}
-
-async function postAudio(url, blob) {
-  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   return response.json();
 }
@@ -231,19 +223,18 @@ function browserSpeak(line) {
 async function playTurns(turns, from) {
   for (const turn of turns.slice(from)) {
     if (turn.silent) continue;
-    if (turn.audioUrl) await playUrl(turn.audioUrl);
-    else if (turn.line) await speakLine(turn.line, true);
+    if (turn.line) await speakLine(turn.line, true);
     else await browserSpeak({ speak: { lang: 'en-IN', text: turn.text }, fallback: turn.text });
   }
 }
 
 // --- Listening ------------------------------------------------------------------------------------
-// With a Wispr key: record, convert to 16 kHz WAV and send to /api/stt. Without: the browser's en-IN recognition.
+// The browser's en-IN speech recognition.
 
-const mic = { target: null, stopping: false, startedAt: 0, ready: Promise.resolve(), stream: null, recorder: null, chunks: [], recognition: null, transcript: '' };
+const mic = { target: null, stopping: false, startedAt: 0, ready: Promise.resolve(), recognition: null, transcript: '' };
 
 function resetMic() {
-  Object.assign(mic, { target: null, stopping: false, stream: null, recorder: null, chunks: [], recognition: null, transcript: '' });
+  Object.assign(mic, { target: null, stopping: false, recognition: null, transcript: '' });
   update({ listening: null });
 }
 
@@ -254,23 +245,9 @@ function startListening(target) {
     notice(`The microphone works only on localhost or HTTPS: open http://localhost${location.port ? `:${location.port}` : ''}, or type.`);
     return;
   }
-  Object.assign(mic, { target, startedAt: performance.now(), chunks: [], transcript: '' });
+  Object.assign(mic, { target, startedAt: performance.now(), transcript: '' });
   update({ listening: target });
-  mic.ready = app.config.stt ? openRecorder() : openRecognition();
-}
-
-async function openRecorder() {
-  try {
-    mic.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    mic.recorder = new MediaRecorder(mic.stream);
-    mic.recorder.ondataavailable = (event) => {
-      if (event.data.size) mic.chunks = [...mic.chunks, event.data];
-    };
-    mic.recorder.start();
-  } catch (err) {
-    console.warn('Microphone unavailable:', err.message);
-    notice('Microphone unavailable. Type instead.');
-  }
+  mic.ready = openRecognition();
 }
 
 async function openRecognition() {
@@ -289,47 +266,6 @@ async function openRecognition() {
   recognition.onerror = (event) => console.warn('Speech recognition error:', event.error);
   recognition.start();
   mic.recognition = recognition;
-}
-
-function stopRecorder() {
-  return new Promise((resolve) => {
-    const { recorder } = mic;
-    recorder.onstop = () => {
-      mic.stream?.getTracks().forEach((track) => track.stop());
-      resolve(new Blob(mic.chunks, { type: recorder.mimeType || 'audio/webm' }));
-    };
-    recorder.stop();
-  });
-}
-
-// Wispr takes 16 kHz mono PCM16 WAV: decode the recording, render it to one 16 kHz channel, then encode it.
-async function toWav(blob) {
-  const context = new AudioContext();
-  try {
-    const decoded = await context.decodeAudioData(await blob.arrayBuffer());
-    const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * WAV_RATE)), WAV_RATE);
-    const source = offline.createBufferSource();
-    source.buffer = decoded;
-    source.connect(offline.destination);
-    source.start();
-    const rendered = await offline.startRendering();
-    return new Blob([encodeWav(rendered.getChannelData(0), WAV_RATE)], { type: 'audio/wav' });
-  } finally {
-    context.close();
-  }
-}
-
-// Wispr is told which languages to expect from this speaker and the question KaasuPesu just asked.
-function sttUrl(target) {
-  const lang = target === 'owner' ? 'owner' : app.call?.state.language ?? 'en';
-  return `/api/stt?${new URLSearchParams({ lang, asked: lastQuestion(target) })}`;
-}
-
-function lastQuestion(target) {
-  const lines = target === 'owner'
-    ? app.chat.filter((item) => item.who === 'bot').map((item) => item.line)
-    : (app.call?.turns ?? []).filter((turn) => turn.who === 'agent').map((turn) => turn.line);
-  return lines.at(-1)?.text.slice(0, ASKED_MAX_CHARS) ?? '';
 }
 
 function stopRecognition() {
@@ -351,37 +287,25 @@ async function stopListening() {
   await mic.ready;
   const heldMs = performance.now() - mic.startedAt;
   let text = '';
-  let audioUrl = null;
-  if (mic.recorder) {
-    const blob = await stopRecorder();
-    if (heldMs >= MIN_RECORDING_MS && blob.size > 0) {
-      audioUrl = URL.createObjectURL(blob);
-      try {
-        text = (await postAudio(sttUrl(target), await toWav(blob))).transcript ?? '';
-      } catch (err) {
-        console.warn(err.message);
-        notice('Could not transcribe that. Type instead.');
-      }
-    }
-  } else if (mic.recognition) {
+  if (mic.recognition) {
     await stopRecognition();
     text = heldMs >= MIN_RECORDING_MS ? mic.transcript : '';
   }
   resetMic();
-  if (target === 'owner') await ownerSays(text, 'speech', audioUrl);
-  else await buyerSays(text, 'speech', audioUrl);
+  if (target === 'owner') await ownerSays(text, 'speech');
+  else await buyerSays(text, 'speech');
 }
 
 // --- The owner's side -----------------------------------------------------------------------------
 
-async function ownerSays(raw, source, audioUrl = null) {
+async function ownerSays(raw, source) {
   if (app.busy) return;
   const text = String(raw ?? '').trim();
   if (!text) {
     applyOwner({ kind: 'silence' });
     return;
   }
-  update({ chat: [...app.chat, { who: 'owner', text, source, audioUrl }], busy: true });
+  update({ chat: [...app.chat, { who: 'owner', text, source }], busy: true });
   const extracted = app.config.llm && FREE_TEXT_STEPS.has(app.owner.step)
     ? await tryPost('/api/extract', { text, contacts: app.contacts.map((c) => ({ name: c.name, business: c.business })) })
     : null;
@@ -475,13 +399,13 @@ function onLiveEvent(event) {
   }
 }
 
-// Wispr Flow types where the cursor is, so when the conversation moves to the other phone, the cursor goes with it.
+// A dictation app types where the cursor is, so when the conversation moves to the other phone, the cursor goes with it.
 function moveCursor(form) {
   if (!document.activeElement?.closest?.('form[data-form]')) return;
   document.querySelector(`form[data-form="${form}"] input`)?.focus();
 }
 
-async function buyerSays(raw, source, audioUrl = null) {
+async function buyerSays(raw, source) {
   const { call } = app;
   if (!call || call.live || call.state.ended || app.busy) return; // a live call hears the microphone, not the text box
   const at = elapsed(call);
@@ -491,7 +415,7 @@ async function buyerSays(raw, source, audioUrl = null) {
     return;
   }
   const asked = [...call.turns].reverse().find((turn) => turn.who === 'agent')?.line.gloss ?? '';
-  update({ call: { ...call, turns: [...call.turns, { who: 'buyer', text, at, audioUrl, source }] }, busy: true });
+  update({ call: { ...call, turns: [...call.turns, { who: 'buyer', text, at, source }] }, busy: true });
   const classified = app.config.llm && call.state.phase === 'awaitDate' ? await tryPost('/api/classify', { text, asked }) : null;
   update({ busy: false });
   applyCall({ kind: 'reply', text, at, classified });
@@ -545,9 +469,9 @@ function playMoment(billId, callIndex) {
 function render() {
   const focusedForm = document.activeElement?.closest?.('form')?.dataset.form;
   $tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.tab === app.tab)));
-  const { stt, tts, llm, live } = app.config;
+  const { tts, llm, live } = app.config;
   const keyNote = llm ? '' : ' · OpenAI key not set'; // so a judge running without keys sees why it's the rules
-  $mode.textContent = `${stt ? 'Wispr' : 'browser'} listening · ${tts ? 'ElevenLabs' : 'browser'} voice · ${llm ? 'GPT' : 'rules'} reading${live ? ' · Gemini Live calls' : ''}${keyNote}`;
+  $mode.textContent = `browser listening · ${tts ? 'ElevenLabs' : 'browser'} voice · ${llm ? 'GPT' : 'rules'} reading${live ? ' · Gemini Live calls' : ''}${keyNote}`;
   $sound.textContent = app.sound ? 'Sound on' : 'Sound off';
   $sound.setAttribute('aria-pressed', String(app.sound));
   $ownerLabel.textContent = `Owner · ${OWNER.business}, ${OWNER.city}`;
@@ -573,18 +497,10 @@ function renderOwner() {
     </div>
     ${required ? '<p class="hint">Couldn\'t hear you twice. Type below.</p>' : ''}
     <form class="composer" data-form="owner">
-      ${flowHint()}
       <input name="text" autocomplete="off" aria-label="Type a message" placeholder="Speak or type here"${required ? ' class="attention"' : ''}>
       <button type="submit"${app.busy ? ' disabled' : ''}>Send</button>
-      <button type="button" class="mic${listening ? ' live' : ''}" data-hold="owner">${listening ? 'Listening…' : 'No Wispr Flow? Hold to talk'}</button>
+      <button type="button" class="mic${listening ? ' live' : ''}" data-hold="owner">${listening ? 'Listening…' : 'Hold to talk'}</button>
     </form>`;
-}
-
-// Wispr Flow, the dictation app, types into whichever box has the cursor. Without GPT reading, the rules read only
-// English letters, so the hint promises languages only when GPT is on.
-function flowHint() {
-  const languages = app.config.llm ? ' in Tamil, Hindi, English or a mix' : '';
-  return `<p class="flow"><strong>Talk with Wispr Flow:</strong> click the box, hold your Flow shortcut and speak${languages}, then press Enter.</p>`;
 }
 
 function renderChatItem(item) {
@@ -695,10 +611,9 @@ function renderCallControls(call, language) {
       ${chip('buyer-silence', '', `Stay silent (${SILENCE_SECONDS} s)`)}
     </div>
     <form class="composer" data-form="buyer">
-      ${flowHint()}
       <input name="text" autocomplete="off" aria-label="Type the buyer's reply" placeholder="Reply as the buyer">
       <button type="submit"${app.busy ? ' disabled' : ''}>Send</button>
-      <button type="button" class="mic${listening ? ' live' : ''}" data-action="buyer-mic">${listening ? 'Stop' : 'No Wispr Flow? Tap to talk'}</button>
+      <button type="button" class="mic${listening ? ' live' : ''}" data-action="buyer-mic">${listening ? 'Stop' : 'Tap to talk'}</button>
     </form>`;
 }
 

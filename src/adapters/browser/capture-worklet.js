@@ -13,7 +13,7 @@ class CaptureProcessor extends AudioWorkletProcessor {
     const channel = inputs[0]?.[0];
     if (!channel) return true;
     for (const sample of channel) {
-      const clipped = Math.max(-1, Math.min(1, sample)); // the same rule as encodeWav in src/audio.js
+      const clipped = Math.max(-1, Math.min(1, sample));
       this.frame[this.filled] = clipped < 0 ? clipped * 0x8000 : clipped * 0x7fff;
       this.filled += 1;
       if (this.filled === FRAME_SAMPLES) {

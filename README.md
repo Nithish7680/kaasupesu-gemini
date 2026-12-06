@@ -23,13 +23,12 @@ Open **http://localhost:8787** in desktop Chrome and allow the microphone. Chrom
 owner's (Owner chat and Bills) and the buyer's (KaasuPesu's call and the WhatsApp bill); on a narrow screen they stack.
 
 1. **Owner chat.** Say: *"Delhi-la Sharma Garments kitta forty thousand baakki irukku. October 12 bill. Avanga
-   accountant Ramesh-ku call pannu."* With [Wispr Flow](https://wisprflow.ai), click the text box, hold your Flow
-   shortcut, speak, then press Enter. Without it, hold **No Wispr Flow? Hold to talk** and speak to Chrome. (Or
+   accountant Ramesh-ku call pannu."* Hold **Hold to talk** and speak to Chrome, or type in the box. (Or
    tap **Say the script**.)
    Because forty thousand and fourteen thousand sound alike, KaasuPesu asks which one you said, then reads the
    bill back. Say **"Aamaa"** to confirm.
-2. **Call.** KaasuPesu phones Ramesh in Hindi on the buyer's phone, and the cursor moves to the buyer's box. You play Ramesh: speak
-   with Wispr Flow, or tap the mic, and say *"30 tareekh tak kar denge"*
+2. **Call.** KaasuPesu phones Ramesh in Hindi on the buyer's phone, and the cursor moves to the buyer's box. You play Ramesh: tap
+   the mic and say *"30 tareekh tak kar denge"*
    (or tap the sample reply). It repeats the date and offers the bill; say *"haan, bhej do"*: a WhatsApp
    notification drops in on the buyer's phone, and the simulated WhatsApp bill with a UPI button appears.
 3. **Summary.** In Owner chat, on the owner's phone, there is a Tanglish voice note and a summary card; "Promise at 0:xx" replays
@@ -72,13 +71,13 @@ in Tamil or a buyer who isn't the right person.
 
 | | Without keys (default) | With keys in `.env` |
 |---|---|---|
-| Hearing speech | Wispr Flow (the app) types into the box; or the mic button, with Chrome's speech recognition (en-IN) | The same; with `WISPR_API_KEY` too, the mic button records for the Wispr Flow API, told which languages to expect and the names to listen for |
+| Hearing speech | The mic button, with Chrome's speech recognition (en-IN); or type in the box | The same |
 | Reading the note and the replies | Built-in rules (`src/parse.js`) | OpenAI `gpt-6-luna` with strict JSON output, re-checked by the same rules |
 | KaasuPesu's voice | The browser's voices | ElevenLabs Eleven v4 (`eleven_v4`), a voice made for calls in each language (Tarini for Hindi, Yazhini for Tamil, Harini for English), and a tone on each line: warm, gentle about a missed promise, calm for the MSME law, cheerful when the buyer commits |
 
-To turn on the keyed path, copy `.env.example` to `.env` and add `OPENAI_API_KEY` and `ELEVENLABS_API_KEY` (and
-`WISPR_API_KEY`, once Wispr has approved your access), then run `npm start`, and `npm run smoke` to check the keys. `docker compose up` never
-uses keys. Wispr is used only when the OpenAI key is set too. The line at the top of the app shows which path is
+To turn on the keyed path, copy `.env.example` to `.env` and add `OPENAI_API_KEY` and `ELEVENLABS_API_KEY`,
+then run `npm start`, and `npm run smoke` to check the keys. `docker compose up` never
+uses keys. The line at the top of the app shows which path is
 on, and ends "OpenAI key not set" without one. Keys stay on the server and never reach the browser.
 
 The live link on Vercel runs the same voice and reading through one Vercel Function, [api/ai.js](api/ai.js), when
@@ -94,7 +93,6 @@ All of them are optional: the app starts and works with none, and `docker compos
 |---|---|---|
 | `OPENAI_API_KEY` | Turns on GPT reading | Empty: the built-in rules |
 | `ELEVENLABS_API_KEY` | Turns on the ElevenLabs voice | Empty: the browser's voices |
-| `WISPR_API_KEY` | Turns on Wispr Flow listening, only together with `OPENAI_API_KEY` | Empty: Chrome's speech recognition |
 | `HOST` | The address the server listens on | `127.0.0.1` with `npm start`; `0.0.0.0` in the Docker image |
 | `PORT` | The port the server listens on | `8787` |
 | `SMOKE_PORT` | The port `npm run smoke` uses for its own server; read from the shell | `8797` |
@@ -118,8 +116,6 @@ down, nothing is added that isn't needed, and every claim names the check that p
 
 ## Status
 
-- Verified: the keyless path end to end in headless Chromium with zero console errors; a microphone recording
-  reaching the server as 16 kHz WAV; with real keys, GPT's reading and the ElevenLabs voice in Hindi and Tamil
+- Verified: the keyless path end to end in headless Chromium with zero console errors; with real keys, GPT's reading and the ElevenLabs voice in Hindi and Tamil
   (`npm run smoke`, 28 Nov); and `docker compose up` with no keys, opened at `localhost` and by IP (28 Nov).
-- Not verified yet: Wispr with a real key (Wispr's API needs approval, and we don't have a key yet), the whole
-  flow with keys in a browser, and the Hindi and Tamil wording, which needs a native speaker.
+- Not verified yet: the whole flow with keys in a browser, and the Hindi and Tamil wording, which needs a native speaker.

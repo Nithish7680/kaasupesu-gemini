@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { INTENTS, findDate } from '../src/parse.js';
 import { TODAY } from '../src/lines.js';
 import {
-  MODEL, TTS_MODEL, TTS_VOICES, LISTEN_LANGUAGES, buildExtractRequest, buildClassifyRequest, readJsonResult,
-  validateClassification, validateExtraction, buildTtsRequest, buildSttBody, readSttResult,
+  MODEL, TTS_MODEL, TTS_VOICES, buildExtractRequest, buildClassifyRequest, readJsonResult,
+  validateClassification, validateExtraction, buildTtsRequest,
 } from '../src/ai.js';
 
 const answer = (json, extra = {}) => ({
@@ -90,22 +90,4 @@ test('the ElevenLabs request speaks each line with the voice for its language, a
   assert.ok(buildTtsRequest('வணக்கம்', 'ta-IN', { format: 'pcm_16000' }).url.endsWith('output_format=pcm_16000'));
   assert.throws(() => buildTtsRequest('hello', 'fr-FR'));
   assert.throws(() => buildTtsRequest('hello', 'en-IN', { tone: 'shouting' })); // only the tones the lines use
-});
-
-test('the Wispr body sends base64 WAV, the languages to listen for, the names and the question just asked', () => {
-  const wav = new Uint8Array([82, 73, 70, 70]); // "RIFF"
-  const body = buildSttBody(wav, LISTEN_LANGUAGES.hi, { dictionary: ['Ramesh'], asked: 'Kis tareekh tak?' });
-  assert.equal(Buffer.from(body.audio, 'base64').toString('latin1'), 'RIFF');
-  assert.deepEqual(body.language, ['hi', 'en']);
-  assert.equal(body.context.app.type, 'ai');
-  assert.deepEqual(body.context.dictionary_context, ['Ramesh']);
-  assert.deepEqual(body.context.conversation.messages, [{ role: 'assistant', content: 'Kis tareekh tak?' }]);
-  assert.equal(buildSttBody(wav, LISTEN_LANGUAGES.en, { dictionary: [] }).context.conversation, undefined);
-  assert.deepEqual(LISTEN_LANGUAGES, { owner: ['ta', 'en'], hi: ['hi', 'en'], ta: ['ta', 'en'], en: ['en'] });
-});
-
-test('Wispr answers are read defensively', () => {
-  assert.deepEqual(readSttResult({ text: ' 30 tareekh ', detected_language: 'hi' }), { transcript: '30 tareekh', language: 'hi' });
-  assert.equal(readSttResult({ detail: 'No audio data provided!' }), null);
-  assert.equal(readSttResult(null), null);
 });

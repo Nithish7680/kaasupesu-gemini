@@ -15,7 +15,7 @@ const MODULE_SCRIPT = /<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"/g;
 const ADD_MODULE = /\baddModule\s*\(\s*(['"`])([^'"`\n$]+)\1\s*\)/g;
 const PRIVATE_PATHS = ['/server.js', '/.env', '/package.json', '/CLAUDE.md', '/docs/private/terms-notes.md',
   '/src/ai.js', '/src/adapters/server/ai.js', '/spikes/spike1/spike1.mjs', '/api/ai.js', '/src/'];
-const NO_KEYS = { OPENAI_API_KEY: '', ELEVENLABS_API_KEY: '', WISPR_API_KEY: '', GEMINI_API_KEY: '', LIVE_CALLS: '' };
+const NO_KEYS = { OPENAI_API_KEY: '', ELEVENLABS_API_KEY: '', GEMINI_API_KEY: '', LIVE_CALLS: '' };
 
 let server;
 let base;

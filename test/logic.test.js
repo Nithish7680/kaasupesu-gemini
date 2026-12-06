@@ -235,13 +235,13 @@ test('Ramesh: opening, promise repeated, bill offered and sent on a yes', () => 
   );
 });
 
-test('yes and no in Tamil and Devanagari script, as Wispr may write them', () => {
+test('yes and no in Tamil and Devanagari script, as speech-to-text may write them', () => {
   for (const text of ['ஆமா', 'சரி', 'हाँ, भेज दो', 'जी हां', 'भेज दो ना']) assert.equal(classifyConfirm(text), 'yes', text);
   for (const text of ['இல்ல', 'வேண்டாம்', 'नहीं', 'मत भेजो']) assert.equal(classifyConfirm(text), 'no', text);
 });
 
-test('the owner\'s third rehearsal: a yes Wispr Flow wrote in Devanagari or Tamil script starts the call', () => {
-  // At "Ramesh-ku Hindi-la call pannattuma?" Wispr Flow wrote the owner's "Aamaa, call pannu" in Devanagari, then
+test('the owner\'s third rehearsal: a yes written in Devanagari or Tamil script starts the call', () => {
+  // At "Ramesh-ku Hindi-la call pannattuma?" speech-to-text wrote the owner's "Aamaa, call pannu" in Devanagari, then
   // the owner tried in Tamil script; each was read back again.
   const said = ['आमा कल बना।', 'आमा, कल्पना हिन्दीले कल्पना।', 'இந்தியில் call பண்ணட்டுமா?', 'ஹிந்தியில் call பண்ணுவியா?'];
   for (const text of [...said, 'पन्नु']) assert.equal(classifyConfirm(text), 'yes', text);
@@ -254,7 +254,7 @@ test('the owner\'s third rehearsal: a yes Wispr Flow wrote in Devanagari or Tami
   }
 });
 
-test('the owner\'s fourth rehearsal: "कल्पना" (Wispr Flow\'s "call pannu") and restating the language are a yes', () => {
+test('the owner\'s fourth rehearsal: "कल्पना" (speech-to-text\'s "call pannu") and restating the language are a yes', () => {
   const note = 'Delhi-la Sharma Garments kitta ₹40,000 baakki irukku. October 12 bill. Avanga accountant Ramesh-ku call pannu.';
   assert.equal(classifyConfirm('कल्पना'), 'yes');
   for (const text of ['हिंदी ले, कल्पना।', 'ரமேஷுக்கு ஹிந்தி.', 'Hindi']) {

@@ -20,7 +20,7 @@ const MODE = process.argv[2] ?? 'keyless';
 const LIVE = MODE !== 'keyless';
 const WHO = ['priya', 'john'].includes(MODE) ? MODE : null;
 const CLIP_FILE = WHO ? `eval/clips/${WHO === 'priya' ? 'ta-1' : 'en-1'}.pcm` : 'spikes/spike1/clips/promise.pcm';
-const NO_KEYS = { OPENAI_API_KEY: '', ELEVENLABS_API_KEY: '', WISPR_API_KEY: '', GEMINI_API_KEY: '' };
+const NO_KEYS = { OPENAI_API_KEY: '', ELEVENLABS_API_KEY: '', GEMINI_API_KEY: '' };
 const VOICE_RATE = 24000;
 const { chromium } = await import(process.env.PLAYWRIGHT_CORE
   ? pathToFileURL(path.join(process.env.PLAYWRIGHT_CORE, 'index.mjs')).href : 'playwright-core');

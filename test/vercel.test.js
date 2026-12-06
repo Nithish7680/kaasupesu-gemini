@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import * as ai from '../src/ai.js';
 import handler, { RATE_LIMIT } from '../api/ai.js';
 
-const KEY_NAMES = ['OPENAI_API_KEY', 'ELEVENLABS_API_KEY', 'WISPR_API_KEY'];
+const KEY_NAMES = ['OPENAI_API_KEY', 'ELEVENLABS_API_KEY'];
 const KEYS = { OPENAI_API_KEY: 'sk-test', ELEVENLABS_API_KEY: 'el-test' };
 const realFetch = globalThis.fetch;
 let visitor = 0;
@@ -45,12 +45,12 @@ afterEach(() => {
 
 test('config with no keys turns every AI path off, as the keyless demo', async () => {
   setKeys();
-  await expectJson(call('config', { method: 'GET' }), 200, { stt: false, tts: false, llm: false });
+  await expectJson(call('config', { method: 'GET' }), 200, { tts: false, llm: false });
 });
 
-test('config with the keys turns on GPT reading and the ElevenLabs voice, never Wispr', async () => {
-  setKeys({ ...KEYS, WISPR_API_KEY: 'wispr-test' });
-  await expectJson(call('config', { method: 'GET' }), 200, { stt: false, tts: true, llm: true });
+test('config with the keys turns on GPT reading and the ElevenLabs voice', async () => {
+  setKeys(KEYS);
+  await expectJson(call('config', { method: 'GET' }), 200, { tts: true, llm: true });
 });
 
 test('each AI route answers 503 without its key', async () => {
@@ -61,7 +61,7 @@ test('each AI route answers 503 without its key', async () => {
   await expectJson(call('classify', { body: { text: '30 tareekh tak' } }), 503, { error: 'llm_not_configured' });
 });
 
-test('unknown routes, Wispr and wrong methods answer 404', async () => {
+test('unknown routes, speech-to-text and wrong methods answer 404', async () => {
   setKeys(KEYS);
   globalThis.fetch = noNetwork;
   await expectJson(call('stt', { body: {} }), 404, { error: 'not_found' });
