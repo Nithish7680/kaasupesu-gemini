@@ -13,7 +13,7 @@ const SERVER = fileURLToPath(new URL('../server.js', import.meta.url));
 // Keys are always given explicitly, so a developer's own .env never decides the result.
 function start(port, keys = {}) {
   const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', OPENAI_API_KEY: '', ELEVENLABS_API_KEY: '',
-    LIVE_CALLS: '', GEMINI_TTS: '', GOOGLE_CLOUD_PROJECT: '', ...keys };
+    LIVE_CALLS: '', GEMINI_TTS: '', GEMINI_STT: '', GEMINI_READ: '', GOOGLE_CLOUD_PROJECT: '', ...keys };
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   return new Promise((resolve, reject) => {
     child.stdout.on('data', (chunk) => {
@@ -50,7 +50,7 @@ test('with no keys, the page opens at any address, as a judge may open the Docke
 test('with an OpenAI key set, only 127.0.0.1 and localhost are answered, and the voice stays off', async (t) => {
   const child = await start(8792, { OPENAI_API_KEY: 'test-placeholder' });
   t.after(() => child.kill());
-  assert.deepEqual(await configFor(8792), { stt: false, tts: false, llm: true, live: false, geminiTts: false, geminiStt: false });
+  assert.deepEqual(await configFor(8792), { stt: false, tts: false, llm: true, live: false, geminiTts: false, geminiStt: false, geminiRead: false });
   assert.equal(await statusFor(8792, '192.168.1.20:8792'), 403);
   assert.equal(await statusFor(8792, 'localhost:8792'), 200);
   assert.equal(await statusFor(8792, '127.0.0.1:8792'), 200);
@@ -59,7 +59,7 @@ test('with an OpenAI key set, only 127.0.0.1 and localhost are answered, and the
 test('an ElevenLabs key alone turns on only the voice, and the address rule with it', async (t) => {
   const child = await start(8794, { ELEVENLABS_API_KEY: 'test-placeholder' });
   t.after(() => child.kill());
-  assert.deepEqual(await configFor(8794), { stt: false, tts: true, llm: false, live: false, geminiTts: false, geminiStt: false });
+  assert.deepEqual(await configFor(8794), { stt: false, tts: true, llm: false, live: false, geminiTts: false, geminiStt: false, geminiRead: false });
   assert.equal(await statusFor(8794, '192.168.1.20:8794'), 403);
   const odd = await fetch('http://127.0.0.1:8794/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"hello","language":"en-IN","tone":"shouting"}' });
   assert.equal(odd.status, 400); // a tone the lines never use is refused before ElevenLabs is asked
@@ -68,7 +68,7 @@ test('an ElevenLabs key alone turns on only the voice, and the address rule with
 test('ElevenLabs listening is offered only with both keys, because the rules cannot read Tamil or Devanagari script', async (t) => {
   const child = await start(8795, { OPENAI_API_KEY: 'test-placeholder', ELEVENLABS_API_KEY: 'test-placeholder' });
   t.after(() => child.kill());
-  assert.deepEqual(await configFor(8795), { stt: true, tts: true, llm: true, live: false, geminiTts: false, geminiStt: false });
+  assert.deepEqual(await configFor(8795), { stt: true, tts: true, llm: true, live: false, geminiTts: false, geminiStt: false, geminiRead: false });
   const post = (type, body) => fetch('http://127.0.0.1:8795/api/stt', { method: 'POST', headers: { 'Content-Type': type }, body });
   assert.equal((await post('application/json', '{}')).status, 415); // audio only
   assert.equal((await post('audio/webm', '')).status, 400); // an empty recording is refused before ElevenLabs is asked
@@ -109,6 +109,20 @@ test('Gemini listening needs its own switch and a project, and bad audio or a sp
   assert.equal((await post('audio/webm', '')).status, 400);
   const spent = await post('audio/webm', 'a recording');
   assert.equal(spent.status, 429); // the daily cap is spent: refused before Google is asked
+  assert.deepEqual(await spent.json(), { error: 'daily_limit' });
+});
+
+test('Gemini reading of the owner\'s note needs its own switch and a project, and bad input or a spent cap never reaches Google', async (t) => {
+  const child = await start(8805, { GEMINI_READ: '1', GOOGLE_CLOUD_PROJECT: 'test-project', GEMINI_READ_PER_DAY: '0' });
+  t.after(() => child.kill());
+  const config = await configFor(8805);
+  assert.equal(config.geminiRead, true);
+  assert.equal(config.llm, false, 'GPT stays off: only the owner\'s note is read by Gemini');
+  assert.equal(await statusFor(8805, '192.168.1.20:8805'), 403);
+  const extract = (body) => fetch('http://127.0.0.1:8805/api/extract', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await extract({ text: '   ' })).status, 400);
+  const spent = await extract({ text: 'Nithish-ku call pannu', contacts: [] });
+  assert.equal(spent.status, 429);
   assert.deepEqual(await spent.json(), { error: 'daily_limit' });
 });
 

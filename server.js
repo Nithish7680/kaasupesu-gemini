@@ -30,6 +30,8 @@ const LIVE_ON = process.env.LIVE_CALLS === '1' && Boolean(GCP_PROJECT);
 const GEMINI_TTS_ON = process.env.GEMINI_TTS === '1' && Boolean(GCP_PROJECT);
 // Gemini listening turns the owner's recordings into text, in place of the browser's recognition: its own switch too.
 const GEMINI_STT_ON = process.env.GEMINI_STT === '1' && Boolean(GCP_PROJECT);
+// Gemini reading of the owner's note, through the same checks as GPT's (/api/extract): its own switch too.
+const GEMINI_READ_ON = process.env.GEMINI_READ === '1' && Boolean(GCP_PROJECT);
 // Spend caps, for a public service (Cloud Run): calls at once, new calls a day, and the longest call.
 const wholeNumber = (value, fallback) => (Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback);
 const LIVE_MAX_CALLS = wholeNumber(process.env.LIVE_MAX_CALLS, 2);
@@ -38,6 +40,7 @@ const LIVE_CALL_MAX_MS = wholeNumber(process.env.LIVE_CALL_MAX_S, 300) * 1000;
 // Lines of Gemini TTS a day, for everyone together. 0 stops them: a kill switch for spend.
 const GEMINI_TTS_PER_DAY = process.env.GEMINI_TTS_PER_DAY === '0' ? 0 : wholeNumber(process.env.GEMINI_TTS_PER_DAY, 500);
 const GEMINI_STT_PER_DAY = process.env.GEMINI_STT_PER_DAY === '0' ? 0 : wholeNumber(process.env.GEMINI_STT_PER_DAY, 500);
+const GEMINI_READ_PER_DAY = process.env.GEMINI_READ_PER_DAY === '0' ? 0 : wholeNumber(process.env.GEMINI_READ_PER_DAY, 500);
 // A public service's own names, without a port (Cloud Run gives each service two): PUBLIC_HOST=a.run.app,b.run.app
 const PUBLIC_HOSTS = (process.env.PUBLIC_HOST ?? '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean);
 const TIMEOUT_MS = 20_000;
@@ -245,13 +248,38 @@ async function askOpenAi(params, validate) {
   return result;
 }
 
+// Gemini reads the owner's note when no OpenAI key is set. A note counts against its daily cap before Google is asked;
+// the log line has times only, never the words.
+const readLimits = createCallLimits({ maxConcurrent: Infinity, maxPerDay: GEMINI_READ_PER_DAY, now: Date.now });
+const readWithGemini = GEMINI_READ_ON
+  ? geminiSpeak({ project: GCP_PROJECT, location: ai.GEMINI_STT_LOCATION, timeoutMs: TIMEOUT_MS }) // any generateContent call
+  : null;
+
+async function geminiReading(text, contacts) {
+  const refused = readLimits.admit();
+  if (refused) throw new HttpError(429, refused);
+  const started = Date.now();
+  let response;
+  try {
+    response = await readWithGemini(ai.buildGeminiExtractRequest(text, contacts));
+  } catch (err) {
+    console.error(`[gemini-read] ${err.message}`);
+    throw new HttpError(502, 'gemini_read_unavailable');
+  }
+  const result = ai.readGeminiExtractResult(response);
+  console.log(`[gemini-read] ${Date.now() - started} ms, ${result ? 'read' : 'unusable'}`);
+  if (!result) throw new HttpError(502, 'llm_unusable');
+  return result;
+}
+
 async function handleExtract(req, res) {
-  if (!OPENAI_KEY) throw new HttpError(503, 'llm_not_configured');
+  if (!OPENAI_KEY && !readWithGemini) throw new HttpError(503, 'llm_not_configured');
   const body = await readJson(req);
   const contacts = (Array.isArray(body.contacts) ? body.contacts : []).slice(0, LIMITS.contacts)
     .map((c) => ({ name: String(c?.name ?? '').slice(0, 60), business: String(c?.business ?? '').slice(0, 80) }));
-  const params = ai.buildExtractRequest(requireText(body.text, LIMITS.text), contacts);
-  sendJson(res, 200, await askOpenAi(params, ai.validateExtraction));
+  const text = requireText(body.text, LIMITS.text);
+  if (!OPENAI_KEY) return sendJson(res, 200, await geminiReading(text, contacts));
+  sendJson(res, 200, await askOpenAi(ai.buildExtractRequest(text, contacts), ai.validateExtraction));
 }
 
 async function handleClassify(req, res) {
@@ -283,6 +311,7 @@ const ROUTES = {
   'GET /api/config': (req, res) => sendJson(res, 200, {
     stt: Boolean(ELEVENLABS_KEY && OPENAI_KEY) || GEMINI_STT_ON, tts: Boolean(ELEVENLABS_KEY), llm: Boolean(OPENAI_KEY),
     live: LIVE_ON, geminiTts: GEMINI_TTS_ON, geminiStt: GEMINI_STT_ON && !(ELEVENLABS_KEY && OPENAI_KEY),
+    geminiRead: GEMINI_READ_ON && !OPENAI_KEY,
   }),
   'POST /api/live/ticket': handleLiveTicket,
   'POST /api/stt': handleStt,
@@ -295,7 +324,7 @@ const ROUTES = {
 // With a key set, only answer requests addressed to this machine, so a DNS-rebinding page cannot spend it.
 // Without keys there is nothing to spend, and a judge may open the Docker port by IP.
 const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, ...PUBLIC_HOSTS]);
-const CHECK_HOST = Boolean(OPENAI_KEY || ELEVENLABS_KEY || LIVE_ON || GEMINI_TTS_ON || GEMINI_STT_ON);
+const CHECK_HOST = Boolean(OPENAI_KEY || ELEVENLABS_KEY || LIVE_ON || GEMINI_TTS_ON || GEMINI_STT_ON || GEMINI_READ_ON);
 
 export const server = http.createServer(async (req, res) => {
   try {
@@ -343,7 +372,8 @@ const SHOWN_HOST = HOST === '0.0.0.0' ? 'localhost' : HOST;
 server.listen(PORT, HOST, () => {
   console.log(`KaasuPesu prototype: http://${SHOWN_HOST}:${PORT}`);
   const voice = ELEVENLABS_KEY ? `ElevenLabs (${ai.TTS_MODEL})` : 'browser';
-  const reading = OPENAI_KEY ? `OpenAI (${ai.MODEL})` : 'built-in rules';
+  const reading = OPENAI_KEY ? `OpenAI (${ai.MODEL})`
+    : GEMINI_READ_ON ? `Gemini (${ai.GEMINI_STT_MODEL}, ${ai.GEMINI_STT_LOCATION}) for the owner's note, at most ${GEMINI_READ_PER_DAY} a day` : 'built-in rules';
   const listening = ELEVENLABS_KEY && OPENAI_KEY ? `ElevenLabs (${ai.STT_MODEL})`
     : GEMINI_STT_ON ? `Gemini (${ai.GEMINI_STT_MODEL}, ${ai.GEMINI_STT_LOCATION}), at most ${GEMINI_STT_PER_DAY} a day` : 'browser';
   console.log(`  listening: ${listening} · voice: ${voice} · reading: ${reading}`);

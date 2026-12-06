@@ -47,7 +47,7 @@ const $tabs = document.querySelectorAll('[data-tab]');
 
 let app = {
   tab: 'owner',
-  config: { stt: false, tts: false, llm: false, live: false, geminiTts: false, geminiStt: false },
+  config: { stt: false, tts: false, llm: false, live: false, geminiTts: false, geminiStt: false, geminiRead: false },
   sound: true,
   busy: false,
   listening: null,
@@ -391,7 +391,7 @@ async function ownerSays(raw, source) {
     return;
   }
   update({ chat: [...app.chat, { who: 'owner', text, source }], busy: true });
-  const extracted = app.config.llm && FREE_TEXT_STEPS.has(app.owner.step)
+  const extracted = (app.config.llm || app.config.geminiRead) && FREE_TEXT_STEPS.has(app.owner.step)
     ? await tryPost('/api/extract', { text, contacts: app.contacts.map((c) => ({ name: c.name, business: c.business })) })
     : null;
   update({ busy: false });
@@ -553,9 +553,9 @@ function playMoment(billId, callIndex) {
 function render() {
   const focusedForm = document.activeElement?.closest?.('form')?.dataset.form;
   $tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.tab === app.tab)));
-  const { stt, tts, llm, live, geminiTts, geminiStt } = app.config;
-  const keyNote = llm ? '' : ' · OpenAI key not set'; // so a judge running without keys sees why it's the rules
-  $mode.textContent = `${geminiStt ? 'Gemini' : stt ? 'ElevenLabs' : 'browser'} listening · ${tts ? 'ElevenLabs' : 'browser'} voice · ${llm ? 'GPT' : 'rules'} reading${live ? ' · Gemini Live calls' : ''}${geminiTts ? ' · Gemini owner voice' : ''}${keyNote}`;
+  const { stt, tts, llm, live, geminiTts, geminiStt, geminiRead } = app.config;
+  const keyNote = llm || geminiRead ? '' : ' · OpenAI key not set'; // so a judge running without keys sees why it's the rules
+  $mode.textContent = `${geminiStt ? 'Gemini' : stt ? 'ElevenLabs' : 'browser'} listening · ${tts ? 'ElevenLabs' : 'browser'} voice · ${geminiRead ? 'Gemini' : llm ? 'GPT' : 'rules'} reading${live ? ' · Gemini Live calls' : ''}${geminiTts ? ' · Gemini owner voice' : ''}${keyNote}`;
   $sound.textContent = app.sound ? 'Sound on' : 'Sound off';
   $sound.setAttribute('aria-pressed', String(app.sound));
   $ownerLabel.textContent = `Owner · ${OWNER.business}, ${OWNER.city}`;

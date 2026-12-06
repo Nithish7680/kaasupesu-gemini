@@ -29,6 +29,9 @@ phone line yet**: the buyer speaks into the browser's microphone, and nothing is
 - **The owner's voice notes: Gemini listening** (`gemini-3.8-flash`, thinking off). The page records while the owner
   holds the button, and Gemini writes the Tanglish in Roman letters for the rules to read. The page sends a recording
   only if it was loud enough, because Gemini made a sentence out of a silent clip. On only with `GEMINI_STT=1`.
+- **The owner's note: Gemini reading** (`gemini-3.8-flash`, `GEMINI_READ=1`). Gemini returns the person, business, phone
+  number, amount, bill date and calling language; the code checks each field as it checks GPT's, and a pay-by date is
+  never taken as the bill date. The read-back still needs the owner's yes before any call.
 - **No Google credential reaches the browser.** A small Node relay ([server.js](server.js)) sits between the page and
   Gemini. It signs in to Google with the Google login (a service account on Cloud Run), keeps the tools, the bill
   ledger and the spend caps, and gives the page only its own one-use ticket, valid for 60 seconds. The Google
@@ -145,6 +148,8 @@ All are optional: the app starts and works with none, and `docker compose up` pa
 | `GEMINI_TTS_PER_DAY` | Lines of Gemini TTS a day for everyone together; `0` stops them | `500` |
 | `GEMINI_STT` | `1` turns the owner's hold-to-talk recordings into text with `gemini-3.8-flash`, in the `global` location; needs `GOOGLE_CLOUD_PROJECT` | Empty: the browser's recognition |
 | `GEMINI_STT_PER_DAY` | Recordings Gemini transcribes a day for everyone together; `0` stops them | `500` |
+| `GEMINI_READ` | `1` has `gemini-3.8-flash` read the owner's note (person, business, phone, amount, bill date, language) when no OpenAI key is set; needs `GOOGLE_CLOUD_PROJECT` | Empty: the rules |
+| `GEMINI_READ_PER_DAY` | Notes Gemini reads a day for everyone together; `0` stops them | `500` |
 | `PUBLIC_HOST` | On a public service only: its own host names, comma-separated, no `https://` | Empty |
 | `OPENAI_API_KEY` | Turns on GPT reading | Empty: the built-in rules |
 | `ELEVENLABS_API_KEY` | Turns on the ElevenLabs voice, and with `OPENAI_API_KEY` ElevenLabs listening | Empty: the browser's voice and recognition |

@@ -9,7 +9,41 @@ import {
   validateClassification, validateExtraction, buildTtsRequest, STT_MODEL, buildSttForm, readSttResult,
   VOICE_TONES, GEMINI_TTS_MODEL, GEMINI_TTS_VOICE, GEMINI_TTS_LOCATION, buildGeminiTtsRequest, readGeminiTtsResult,
   GEMINI_STT_MODEL, GEMINI_STT_LOCATION, buildGeminiSttRequest, readGeminiSttResult,
+  buildGeminiExtractRequest, readGeminiExtractResult,
 } from '../src/ai.js';
+
+test('Gemini reads the owner\'s note: the same fields, plus a phone number and a pay-by date kept apart from the bill date', () => {
+  const request = buildGeminiExtractRequest('Nithish call pannanum', [{ name: 'Ramesh', business: 'Sharma Garments' }]);
+  assert.equal(request.model, GEMINI_STT_MODEL);
+  assert.equal(request.config.thinkingConfig.thinkingBudget, 0);
+  assert.equal(request.config.responseMimeType, 'application/json');
+  const fields = Object.keys(request.config.responseSchema.properties);
+  for (const field of ['contact_name', 'business', 'phone_digits', 'amount_rupees', 'bill_date_text', 'due_date_text', 'call_language']) {
+    assert.ok(fields.includes(field), field);
+  }
+  // Gemini refuses a schema whose enum holds an empty string (400 on 6 Dec), so "no language" is "none".
+  assert.deepEqual(request.config.responseSchema.properties.call_language.enum, ['hi', 'ta', 'en', 'none']);
+  const prompt = request.contents[0].parts[0].text;
+  assert.match(prompt, /Ramesh \(Sharma Garments\)/);
+  assert.match(prompt, /pay-by/);
+  assert.match(prompt, /Nithish call pannanum$/);
+});
+
+test('a Gemini note reading is cleaned like GPT\'s, and a phone number is kept only as 10 to 13 digits', () => {
+  const answerOf = (json) => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(json) }] } }] });
+  const read = { contact_name: ' Nithish ', business: 'Santhanayagi Rice Mill', phone_digits: '98765 43210', amount_rupees: 1500000,
+    bill_date_text: '', due_date_text: 'December 7', call_language: 'ta' };
+  const x = readGeminiExtractResult(answerOf(read));
+  assert.equal(x.contactName, 'Nithish');
+  assert.equal(x.business, 'Santhanayagi Rice Mill');
+  assert.equal(x.amount, 1500000);
+  assert.equal(x.language, 'ta');
+  assert.equal(x.phone, '9876543210');
+  assert.equal(x.dueDateText, 'December 7');
+  assert.ok(!x.billDateText);
+  assert.equal(readGeminiExtractResult(answerOf({ ...read, phone_digits: '12345' })).phone, null);
+  assert.equal(readGeminiExtractResult({ candidates: [{ content: { parts: [{ text: 'not json' }] } }] }), null);
+});
 
 test('Gemini listening sends the recording as it is and asks for one transcript in Roman letters, with thinking off', () => {
   const audio = Buffer.from('a recording');

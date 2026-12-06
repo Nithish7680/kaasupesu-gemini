@@ -198,7 +198,7 @@ export function findContact(text, contacts) {
   return named.length ? named.reduce((last, mention) => (mention.at > last.at ? mention : last)).contact : null;
 }
 
-const BUSINESS = /\b([a-z]+)\s(traders|trading|garments|stores|textiles|fabrics|mills|enterprises|exports|agencies|industries|retail)\b/g;
+const BUSINESS = /\b([a-z]+)\s(traders|trading|garments|stores|textiles|fabrics|mills?|enterprises|exports|agencies|industries|retail)\b/g;
 const titleCase = (text) => text.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
 export function findUnknownBusiness(text, ownerBusiness = '') {
@@ -229,13 +229,25 @@ export function findLanguage(text) {
 export const digitsIn = (text) => String(text ?? '').replace(/\D/g, '');
 export const groupDigits = (digits) => digits.match(/.{1,5}/g).join(' ');
 
+// A 10-digit Indian mobile number, with or without +91 and a space in the middle ("98765 43210").
+const PHONE = /(?<!\d)(?:\+?91[\s-]*)?(\d{5})[\s-]?(\d{5})(?!\d)/;
+export function findPhone(text) {
+  const match = String(text ?? '').match(PHONE);
+  return match ? `${match[1]}${match[2]}` : null;
+}
+
+// A number said with the note is the new contact's phone, and is taken out before the amount and the date are read.
 export function extractOwnerNote(text, contacts, today, ownerBusiness = '') {
   const contact = findContact(text, contacts);
+  const phone = findPhone(text);
+  const rest = phone ? String(text).replace(PHONE, ' ') : text;
   return {
     contactId: contact?.id ?? null,
     unknownName: contact ? null : findUnknownBusiness(text, ownerBusiness),
-    amount: parseAmount(text)?.value ?? null,
-    billDate: findDate(text, today, 'past'),
+    unknownBusiness: null,
+    phone,
+    amount: parseAmount(rest)?.value ?? null,
+    billDate: findDate(rest, today, 'past'),
     language: findLanguage(text),
   };
 }

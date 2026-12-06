@@ -4,7 +4,7 @@
 import { ownerLines, ownerNextStep, buyerLine, rupees, dayMonth, monthDay } from './lines.js';
 import {
   INTENTS, extractOwnerNote, findContact, findDate, classifyConfirm, classifyReply, parseAmount,
-  soundAlike, matchChoice, digitsIn, groupDigits, daysBetween, isPlausiblePromise,
+  soundAlike, matchChoice, digitsIn, findPhone, groupDigits, daysBetween, isPlausiblePromise,
 } from './parse.js';
 
 export const LEGAL_DAYS = 45;
@@ -66,17 +66,24 @@ function readFields(input, ctx) {
   const rules = extractOwnerNote(input.text, ctx.contacts, ctx.today, ctx.owner.business);
   if (!input.extracted) return rules;
   const model = fromModel(input.extracted, ctx);
-  return Object.fromEntries(Object.entries(rules).map(([key, value]) => [key, model[key] ?? value]));
+  const fields = Object.fromEntries(Object.entries(rules).map(([key, value]) => [key, model[key] ?? value]));
+  // A pay-by date is never the bill date: the rules would read "December 7-kulla" as last year's bill.
+  return model.dueOnly ? { ...fields, billDate: null } : fields;
 }
 
+// A new contact is the person the owner named, at the business named; the phone is kept only as 10 to 13 digits.
 function fromModel(x, ctx) {
   const contact = findContact(`${x.contactName ?? ''} ${x.business ?? ''}`, ctx.contacts);
+  const phone = typeof x.phone === 'string' && /^\d{10,13}$/.test(x.phone) ? x.phone : null;
   return {
     contactId: contact?.id ?? null,
-    unknownName: contact ? null : (x.business || x.contactName || null),
+    unknownName: contact ? null : (x.contactName || x.business || null),
+    unknownBusiness: contact ? null : (x.business || null),
+    phone: contact ? null : phone,
     amount: Number.isInteger(x.amount) && x.amount > 0 ? x.amount : null,
     billDate: x.billDateText ? findDate(x.billDateText, ctx.today, 'past') : null,
     language: ['hi', 'ta', 'en'].includes(x.language) ? x.language : null,
+    dueOnly: Boolean(x.dueDateText) && !x.billDateText,
   };
 }
 
@@ -87,6 +94,8 @@ function mergeFields(draft, fields, source) {
     ...draft,
     contactId,
     unknownName: contactId ? null : (fields.unknownName ?? draft.unknownName),
+    unknownBusiness: contactId ? null : (fields.unknownBusiness ?? draft.unknownBusiness ?? null),
+    phone: contactId ? draft.phone : (fields.phone ?? draft.phone),
     amount: fields.amount ?? draft.amount,
     amountHeard: amountChanged ? source === 'speech' : draft.amountHeard,
     amountConfirmed: amountChanged ? false : draft.amountConfirmed,
@@ -99,6 +108,8 @@ function mergeFields(draft, fields, source) {
 function askNext(state, ctx) {
   const d = state.draft;
   if (!d.contactId && !d.unknownName) return result({ ...state, step: 'collecting' }, [ownerLines.askContact()]);
+  // A number said with the note is read back in groups at once, instead of asking for it.
+  if (!d.contactId && d.phone) return result({ ...state, step: 'confirmNumber' }, [ownerLines.readDigits(groupDigits(d.phone))]);
   if (!d.contactId) return result({ ...state, step: 'askNumber' }, [ownerLines.askNumber(d.unknownName)]);
   if (d.amount == null) return result({ ...state, step: 'collecting' }, [ownerLines.askAmount()]);
   if (!d.billDate) return result({ ...state, step: 'collecting' }, [ownerLines.askBillDate()]);
@@ -121,10 +132,13 @@ function readBackView(d, ctx) {
   };
 }
 
+// A phone number said with other numbers ("98765 43210, December 7-kulla 15 lakh") is the phone number alone.
+const numberIn = (text) => findPhone(text) ?? digitsIn(text);
+
 // Digits win ("ph no 98400 12345" is a number). Otherwise naming a saved contact switches to it, and "illa"
 // goes back to who to call.
 function onNumber(state, input, ctx) {
-  const digits = digitsIn(input.text);
+  const digits = numberIn(input.text);
   if (digits.length >= MIN_PHONE_DIGITS) {
     return result(
       { ...state, step: 'confirmNumber', draft: { ...state.draft, phone: digits } },
@@ -138,7 +152,7 @@ function onNumber(state, input, ctx) {
 }
 
 function onNumberAnswer(state, input, ctx) {
-  const digits = digitsIn(input.text);
+  const digits = numberIn(input.text);
   if (digits.length >= MIN_PHONE_DIGITS) {
     return result({ ...state, draft: { ...state.draft, phone: digits } }, [ownerLines.readDigits(groupDigits(digits))]);
   }
@@ -156,7 +170,7 @@ function onNumberAnswer(state, input, ctx) {
 function newContact(d) {
   const name = d.unknownName;
   return {
-    id: `c-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name, business: name, city: '',
+    id: `c-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name, business: d.unknownBusiness || name, city: '',
     language: d.language ?? 'en', phone: d.phone, callName: name, ownerRef: name, pronoun: 'they',
     aliases: [name.toLowerCase()],
   };

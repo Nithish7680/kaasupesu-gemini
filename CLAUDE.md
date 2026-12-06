@@ -152,6 +152,13 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-06 (fix 1, Gemini reads the owner's note; the owner's "yes go ahead with fix 1"): the owner's rehearsal
+  ("nithish call பண்ணனும் … number … டிசம்பர் 7 குள்ள 15 லாக்", "Nithish from Santhanayagi Rice Mill") got "Yaarukku call
+  pannanum?" three times. Tests first and red each time (including Gemini refusing an empty string in a schema enum, 400,
+  found by the live run); then `npm test` 244/244, arch 0, secrets 0. Real Gemini through `/api/extract` and `ownerStep`,
+  with a made-up phone number: the Tamil note, name-first, the English line and the scripted note all reach the call
+  (the pay-by date is never the bill date; 2.4 to 8.4 s a note). Not checked: the Cloud Run deploy of these commits.
+
 - 2026-12-06 (the WhatsApp bill on live calls, the owner's "yes wire it in now"; Gemini listening; the "tamila" fix):
   the owner's rehearsals showed hold-to-talk taking nothing, "tamila call pannu" calling in Hindi, and no WhatsApp
   offer on any live call. Tests first and red each time; then `npm test` 238/238, arch 0, secrets 0, keyless browser

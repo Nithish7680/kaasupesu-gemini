@@ -104,6 +104,28 @@ test('reads the scripted owner note', () => {
   );
 });
 
+test('the 6 Dec rehearsal: a new contact with a name, a number, an amount and only a pay-by date, as Gemini reads it', () => {
+  // The owner said a person, his number, "December 7-kulla 15 lakh kattanum" (pay by 7 December), then the business.
+  const text = 'nithish call பண்ணனும் nithish oda நம்பர் வந்து 98765 43210 அவன் வந்து டிசம்பர் 7 குள்ள 15 லாக் கட்டணும்';
+  const extracted = { contactName: 'Nithish', business: 'Santhanayagi Rice Mill', amount: 1500000, billDateText: '',
+    language: null, phone: '9876543210', dueDateText: 'December 7' };
+  const { out } = runOwner([{ kind: 'utterance', text, source: 'text', extracted }, say('aamaa'), say('November 1 bill')]);
+  assert.equal(out[0].replies[0].text, '98765 43210, sariyaa?', 'the number is read back: no "Yaarukku call pannanum?"');
+  assert.equal(out[1].replies[0].text, 'Bill endha thethi?', 'a pay-by date is not the bill date, so the bill date is asked');
+  assert.equal(out[2].replies[0].text, 'Santhanayagi Rice Mill, ₹15,00,000, November 1 bill. Nithish-ku English-la call pannattuma?');
+});
+
+test('without a model, a number said with the note is read back too, and "Rice Mill" is a business', () => {
+  const { out } = runOwner([say('Santhanayagi Rice Mill kitta 15,000 baakki, number 98765 43210')]);
+  assert.equal(out[0].replies[0].text, '98765 43210, sariyaa?');
+});
+
+test('asked for the number, the owner says it with other numbers: only the phone number is read back', () => {
+  const { out } = runOwner([say('Gupta Traders kitta 15,000 baakki, October 2 bill'),
+    say('avan number 98765 43210, December 7-kulla 15 lakh kattanum')]);
+  assert.equal(out[1].replies[0].text, '98765 43210, sariyaa?');
+});
+
 test('names an unknown business instead of guessing a contact', () => {
   const note = extractOwnerNote('Gupta Traders kitta 15,000 baakki, October 2 bill', CONTACTS, TODAY, OWNER.business);
   assert.equal(note.contactId, null);

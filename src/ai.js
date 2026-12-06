@@ -176,13 +176,57 @@ export function buildGeminiSttRequest(audioBytes, mimeType) {
   };
 }
 
+// The JSON a Gemini answer carries in its text parts, or null.
+function geminiJson(response) {
+  const text = (response?.candidates?.[0]?.content?.parts ?? []).map((part) => part?.text ?? '').join('');
+  try { return JSON.parse(text); } catch { return null; }
+}
+
 // Only JSON with a string transcript is used; anything else is a failed transcription.
 export function readGeminiSttResult(response) {
-  const text = (response?.candidates?.[0]?.content?.parts ?? []).map((part) => part?.text ?? '').join('');
-  let json = null;
-  try { json = JSON.parse(text); } catch { return null; }
+  const json = geminiJson(response);
   if (typeof json?.transcript !== 'string') return null;
   return { transcript: json.transcript.trim().slice(0, MAX_TRANSCRIPT) };
+}
+
+// Gemini reads the owner's note: the fields GPT reads, plus the phone number of a new contact and a pay-by date, which
+// is kept apart because it is never the bill date ("December 7-kulla kattanum" read as a bill date was 349 days old).
+const GEMINI_EXTRACT_PROMPT = `You read one voice note from the owner of a small business in Tiruppur, Tamil Nadu, who wants an unpaid bill chased. The note is usually Tamil mixed with English, in Tamil script, English letters or both, and may be transcribed imperfectly.
+Return, in English letters:
+- contact_name: the person to call ('' if not said)
+- business: the buyer's business name ('' if not said)
+- phone_digits: the phone number of the person to call, digits only ('' if not said)
+- amount_rupees: the unpaid amount in rupees as a whole number; "15 lakh" is 1500000 and "1 crore" is 10000000 (0 if not said)
+- bill_date_text: the date the bill was raised, for example "October 12" ('' if not said)
+- due_date_text: a pay-by date, for example "December 7" from "December 7-kulla kattanum" ('' if not said). A pay-by date is never the bill date.
+- call_language: hi, ta or en only if the owner asked for a calling language, otherwise none
+Use only what the note says. Never guess a value.`;
+const STRING = { type: 'STRING' };
+const GEMINI_EXTRACT_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    contact_name: STRING, business: STRING, phone_digits: STRING, amount_rupees: { type: 'INTEGER' },
+    bill_date_text: STRING, due_date_text: STRING, call_language: { type: 'STRING', enum: ['hi', 'ta', 'en', 'none'] },
+  },
+  required: ['contact_name', 'business', 'phone_digits', 'amount_rupees', 'bill_date_text', 'due_date_text', 'call_language'],
+};
+
+export function buildGeminiExtractRequest(text, contacts) {
+  const known = contacts.map((c) => `${c.name} (${c.business})`).join(', ') || 'none';
+  return {
+    model: GEMINI_STT_MODEL,
+    contents: [{ role: 'user', parts: [{ text: `${GEMINI_EXTRACT_PROMPT}\n\nKnown contacts: ${known}\n\nVoice note transcript:\n${text}` }] }],
+    config: { responseMimeType: 'application/json', responseSchema: GEMINI_EXTRACT_SCHEMA, thinkingConfig: { thinkingBudget: 0 } },
+  };
+}
+
+// The same cleaning as GPT's reading, plus a phone number of 10 to 13 digits and the pay-by date.
+export function readGeminiExtractResult(response) {
+  const json = geminiJson(response);
+  const fields = validateExtraction(json);
+  if (!fields) return null;
+  const digits = String(json.phone_digits ?? '').replace(/\D/g, '');
+  return { ...fields, phone: digits.length >= 10 && digits.length <= 13 ? digits : null, dueDateText: clean(json.due_date_text, LIMITS.dateText) };
 }
 
 // Gemini text-to-speech: the line, with its tone as a style for the voice. Gemini detects the language from the
