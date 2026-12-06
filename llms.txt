@@ -1,35 +1,57 @@
 # KaasuPesu
 
-> A voice agent prototype that chases unpaid bills for small Indian suppliers. The owner speaks a short Tanglish
-> note; KaasuPesu reads the bill back, calls the buyer in their own language (simulated), and reports a short
-> summary. Node with no dependencies, vanilla JS, pure modules tested in Node.
+> A voice agent prototype that chases unpaid bills for small Indian suppliers, built for Hack2skill's Build with
+> Google Gemini (problem statement 04). The owner speaks a short Tanglish note; KaasuPesu reads the bill back and
+> phones the buyer in Hindi, Tamil or English on Gemini Live (`gemini-3.8-live`). Gemini calls one tool, `record_promise`,
+> and a rules gate decides, on the buyer's own transcribed words, whether the bill becomes Promised. WhatsApp is
+> simulated; there is no real phone line. Plain JavaScript modules with no build step; the only packages are `ws`
+> and `@google/genai`, loaded only when live calls are on.
 
-Before changing code, read CLAUDE.md: it holds the working rules (the Karpathy guidelines), the done-means checks,
-the decisions, the open assumptions and the verification log. The spec is the Activity 2 prompt in docs/round1.md.
+Before changing code, read CLAUDE.md: it holds the working rules, the done-means checks, the decisions, the open
+assumptions and the verification log. Read docs/STACK.md second: it holds the stack, the plan, the costs and the open
+decisions. The first prototype (turn-based: OpenAI, ElevenLabs, Chrome speech recognition) stays as the keyless
+fallback; docs/PRD.md, docs/ARCHITECTURE.md, docs/ENGINEERING.md and docs/round1.md describe that first prototype and
+are stale for the Gemini build.
 
 ## Docs
 
-- [Index](docs/index.md): the home note of the vault, a list of every note. Read it second, after CLAUDE.md
-- [README](README.md): what it is and how to try it in two minutes
-- [CLAUDE.md](CLAUDE.md): project memory and rules for coding agents
-- [PRD](docs/PRD.md): problem, users and requirements, each with the test that checks it
-- [Architecture](docs/ARCHITECTURE.md): components, the two paths, sequence and state diagrams, data, security, failures
-- [Engineering](docs/ENGINEERING.md): how it was built with a coding agent, and how to verify every claim
-- [Spec](docs/round1.md): the Round 1 texts; the Activity 2 prompt is the spec
+- [Index](docs/index.md): the home note of the vault, a list of every note
+- [README](README.md): what it is, what was measured, how to try it, what is not built
+- [CLAUDE.md](CLAUDE.md): project memory and rules for coding agents; its verification log says what was checked and what was not
+- [Stack](docs/STACK.md): the Gemini Live stack, the reasons, the costs, the plan and the open decisions
+- [Decision 0002](docs/decisions/0002-gemini-live-stack.md): why a Node relay, and which earlier decisions it reverses
+- [Decision 0001](docs/decisions/0001-vault-architecture.md): how the notes are built
 
-## Code
+## The live call
 
-- [src/flows.js](src/flows.js): the two conversations as pure functions, ownerStep and callStep
-- [src/parse.js](src/parse.js): reading amounts, dates, contacts, yes/no and intents
+- [src/application/live-call.js](src/application/live-call.js): pure functions for the session setup, the `record_promise` declaration, the promise gate and the Gemini message reducer
+- [src/application/live-turns.js](src/application/live-turns.js): socket events to the call's turns, the reply gaps and the cost line
+- [src/adapters/server/gemini-live.js](src/adapters/server/gemini-live.js): the one place that calls the Gen AI SDK for Live
+- [src/adapters/server/live-relay.js](src/adapters/server/live-relay.js): the `/live` socket between the browser and Gemini
+- [src/adapters/server/live-tickets.js](src/adapters/server/live-tickets.js): one-use browser tickets, valid for 60 seconds
+- [src/adapters/server/live-limits.js](src/adapters/server/live-limits.js): the spend caps for calls at once, a day and a call's length
+- [src/adapters/browser/live-client.js](src/adapters/browser/live-client.js): microphone up (16 kHz), voice down (24 kHz), the playback queue flushed on `interrupted`
+- [src/adapters/browser/capture-worklet.js](src/adapters/browser/capture-worklet.js): the microphone worklet
+- [src/adapters/server/gemini-tts.js](src/adapters/server/gemini-tts.js): the one place that calls Gemini TTS for the owner's replies
+
+## The rules and the first prototype
+
+- [src/flows.js](src/flows.js): the two conversations as pure functions, `ownerStep` and `callStep`
+- [src/parse.js](src/parse.js): reading amounts, dates, contacts, yes/no and intents, including the gate's `classifyReply`
 - [src/lines.js](src/lines.js): seed data and every line KaasuPesu says, per language
-- [src/ai.js](src/ai.js): OpenAI and ElevenLabs request builders and response readers
-- [server.js](server.js): local server; holds the keys and forwards the AI routes
+- [src/ai.js](src/ai.js): request builders and response readers for OpenAI, ElevenLabs and Gemini TTS
+- [server.js](server.js): the server; holds the keys, the Google sign-in and the spend caps, and forwards the AI routes
 - [public/app.js](public/app.js): the screen, the microphone and playback
-- [docker-compose.yml](docker-compose.yml): starts the app with one command, `docker compose up`, with no keys
-- [Dockerfile](Dockerfile): Node 22 and the app's files; no install step, because there are no dependencies
+- [src/adapters/browser/screen.js](src/adapters/browser/screen.js): the layout fit and the Theme menu
+- [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose.yml): `docker compose up` serves the keyless demo with no keys
+- [scripts/deploy-cloud-run.sh](scripts/deploy-cloud-run.sh): the Cloud Run deploy (spends credit, asks first)
 
-## Optional
+## Checks
 
-- [test/logic.test.js](test/logic.test.js): the conversation tests; every line quoted in the spec is a fixture
-- [test/ai.test.js](test/ai.test.js): request and response tests for OpenAI and ElevenLabs
-- [scripts/smoke.js](scripts/smoke.js): the live check of the keyed path (needs keys)
+- `npm test`: 232 tests, no network (`node --test`)
+- `npm run check:arch`, `npm run check:secrets`, `npm run check:vault`: the layer rule, no key-shaped string in tracked files, every note link resolves
+- [test/live-call.test.js](test/live-call.test.js), [test/live-turns.test.js](test/live-turns.test.js), [test/live-relay.test.js](test/live-relay.test.js): the live call with a scripted Gemini session
+- [test/gemini-live.test.js](test/gemini-live.test.js), [test/gemini-tts.test.js](test/gemini-tts.test.js): the two Google adapters with a fake SDK
+- [test/logic.test.js](test/logic.test.js): the conversation tests of the first prototype
+- [scripts/live-eval.mjs](scripts/live-eval.mjs): the live evaluation on real Gemini (costs money); `--report` prints the table from [eval/live-eval.jsonl](eval/live-eval.jsonl) without calling Gemini
+- [scripts/live-check.mjs](scripts/live-check.mjs) and [scripts/browser-check.mjs](scripts/browser-check.mjs): one live call without a browser, and the page in headless Chromium

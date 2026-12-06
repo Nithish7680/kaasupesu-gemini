@@ -19,8 +19,9 @@ the copied Wispr prototype, so the history shows what was built for this event.
 `docs/index.md`. Private notes are in `docs/private/`, which git ignores. Read `docs/private/terms-notes.md`
 before any push or submission.
 
-The copied docs (`docs/PRD.md`, `ARCHITECTURE.md`, `ENGINEERING.md`, `docs/round1.md`, `README.md`, `llms.txt`)
-describe the Wispr entry. They are stale for this event until someone rewrites them.
+The copied docs (`docs/PRD.md`, `ARCHITECTURE.md`, `ENGINEERING.md`, `docs/round1.md`) describe the Wispr entry. They
+are stale for this event until someone rewrites them. `README.md` and `llms.txt` were rewritten for the Gemini Live
+build on 6 Dec (see the verification log).
 
 ## Prototype stage (shortlisted 2 Dec 2026; the build window ends 6 Dec, evaluation 7 to 13 Dec)
 
@@ -150,6 +151,24 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 - Notes follow the ASD-STE100 Issue 9 rules, self-checked. Never write "compliant" or "certified".
 
 ## Verification log
+
+- 2026-12-06 (README and `llms.txt` rewritten for the Gemini Live build, at the owner's "Yes, rewrite them" after a
+  readiness review): the old text said calls were simulated, never named Gemini Live, linked a 2:39 demo video of the
+  Wispr entry, and `llms.txt` said "Node with no dependencies". The new README leads with the loop (voice,
+  understanding, Gemini reasoning, action, measured outcome), how Gemini Live and Gemini TTS are used, why the code
+  decides (the promise gate, the legal line, the spend caps), the measured results, three ways to try it, every
+  environment variable, the checks, and a "Not built, or not proven" list. Every figure was read from the repo, not
+  recalled: `node scripts/live-eval.mjs --report` (39 calls, 39/39 right, 6/6 promises, 0/0/0 false promises, median
+  1,151 ms, USD 0.3141), `.env.example`, `server.js` (routes, caps), `npm test` **232/232**. Checks after the change:
+  `check:vault` 6/6, `check:secrets` 0 findings, `check:arch` 0 violations, every relative link in both files exists,
+  no key-shaped string in either file. The same review, on a clean `git archive HEAD` copy with no `.env`: `npm ci
+  --omit=dev` ok, the page 200, `/api/config` all false, `/.env` and `/server.js` 404, the log "live calls: off"; the
+  upload list of the deploy script holds 23 files including `gemini-tts.js`; a scan of the 31 unpushed commits found no
+  key-shaped string. **Not done, and the README says so where it matters:** the demo video link was removed, not
+  replaced (the owner records a new 1 to 2 minute video); the public Cloud Run link is named in the README but the
+  service still runs the image of `b3321e0`, without the last three commits, and no call was placed through it on
+  6 Dec; the README's "Not built" list names the missing telephony, the synthetic-voice limit and the Gemini
+  Enterprise app gap. Not committed, not pushed.
 
 - 2026-12-06 (Gemini TTS for the owner's replies, at the owner's "we want to use Gemini TTS for to reply to owner as well
   as text as usual"): read in Google's page "Generate speech with Gemini TTS": `gemini-3.8-flash-tts` and
