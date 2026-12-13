@@ -57,3 +57,20 @@ test('a request may ask for a longer timeout (the warm-up at start); otherwise t
   await speak(REQUEST);
   assert.equal(seen.request.config.httpOptions.timeout, 10000);
 });
+
+// The SDK tries a call 5 times by default, each try with its own timeout and a wait between tries. A stuck Tamil line
+// then took 97 s on the live service (13 Dec). Two tries bound the worst case to about two timeouts.
+test('a request is tried twice at most, not the five times that the SDK does by default', async () => {
+  const seen = {};
+  const speak = geminiSpeak({ project: 'p', location: 'global', timeoutMs: 10000, load: fakeSdk(seen) });
+  await speak(REQUEST);
+  assert.deepEqual(seen.request.config.httpOptions.retryOptions, { attempts: 2 });
+  assert.equal(REQUEST.config.httpOptions, undefined);
+});
+
+test('the number of tries can be set when the adapter is made', async () => {
+  const seen = {};
+  const speak = geminiSpeak({ project: 'p', location: 'global', timeoutMs: 10000, attempts: 1, load: fakeSdk(seen) });
+  await speak(REQUEST);
+  assert.deepEqual(seen.request.config.httpOptions.retryOptions, { attempts: 1 });
+});

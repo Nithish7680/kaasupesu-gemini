@@ -17,7 +17,9 @@ const GEMINI_TTS_VOICES = Object.freeze({ owner: GEMINI_TTS_VOICE, buyer: GEMINI
 export const GEMINI_TTS_ROLES = Object.freeze(Object.keys(GEMINI_TTS_VOICES));
 export const GEMINI_TTS_LOCATION = 'global';
 // Gemini listening: the owner's recording to text. 3.8 Flash with thinking off answered in 1.6 to 3.5 s a line (6 Dec).
-export const GEMINI_STT_MODEL = 'gemini-3.8-flash';
+// 13 Dec: an answer for 15 of 15 test clips in a median of 1.5 s, against 9 of 15 and 8 s for 3.8 Flash, which also hit
+// timeouts and capacity errors. It is less exact on Tanglish, but the owner flow still worked (decision 0003).
+export const GEMINI_STT_MODEL = 'gemini-3.5-flash-lite';
 export const GEMINI_STT_LOCATION = 'global';
 // Reading the owner's note: Flash-Lite read both of the owner's notes right in 1.0 to 1.5 s, against 1.8 to 3.6 s for 3.8
 // Flash, which also passed 8 s at times and ended in DEADLINE_EXCEEDED (6 Dec). Same location, same checks after it.

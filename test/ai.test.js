@@ -50,7 +50,7 @@ test('a Gemini note reading is cleaned like GPT\'s, and a phone number is kept o
 test('Gemini listening sends the recording as it is and asks for one transcript in Roman letters, with thinking off', () => {
   const audio = Buffer.from('a recording');
   const request = buildGeminiSttRequest(audio, 'audio/webm');
-  assert.equal(GEMINI_STT_MODEL, 'gemini-3.8-flash');
+  assert.equal(GEMINI_STT_MODEL, 'gemini-3.5-flash-lite');
   assert.equal(GEMINI_STT_LOCATION, 'global');
   assert.equal(request.model, GEMINI_STT_MODEL);
   const [recording, prompt] = request.contents[0].parts;
