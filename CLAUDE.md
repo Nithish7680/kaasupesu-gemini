@@ -83,8 +83,9 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
   with the voice Kore on the Agent Platform, signed in with the Google login: no key. The tone of each line goes in as
   a style. Location is `global`: the 3.8 TTS models do not run in asia-south1, where Live runs. It has its own switch
   (`GEMINI_TTS=1`, plus `GOOGLE_CLOUD_PROJECT`) and its own daily cap (`GEMINI_TTS_PER_DAY`, 500; 0 stops it), counted
-  for everyone together with `createCallLimits`. Only the owner's lines use it (the reply to a note, and the voice note
-  after a call); the buyer call's lines keep ElevenLabs or the browser's voice. Any failure or a spent cap falls to the
+  for everyone together with `createCallLimits`. Since 13 Dec (the owner's "that we have to replace as gemini tts") it speaks
+  every line: the owner's phone with the voice Kore and the buyer's phone with the voice Charon (`role` in the request,
+  checked by the server). ElevenLabs is only a fallback after it, and the browser's voice speaks last. Any failure or a spent cap falls to the
   next voice, and the text always shows. The Cloud Run service does not get `GEMINI_TTS` until the deploy script says so.
 
 - **The page uses Plus Jakarta Sans (13 Dec, the owner's "use this font Plus Jakarta Sans from google").** It replaces Bricolage Grotesque. The files come from Google Fonts (latin and latin-ext, SIL OFL). The server serves them itself, because the page's CSP allows no font host. The rupee sign is in latin-ext. Tamil and Hindi use the system fonts, as before.
@@ -154,6 +155,11 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 - Notes follow the ASD-STE100 Issue 9 rules, self-checked. Never write "compliant" or "certified".
 
 ## Verification log
+
+- 2026-12-13 (Gemini TTS speaks every line, at the owner's "that we have to replace as gemini tts"): ElevenLabs or the browser's voice spoke the buyer's lines. The live link has no ElevenLabs key, so it used the browser's voice. Now Gemini TTS speaks every line. The owner's phone keeps the voice Kore. The buyer's phone has the voice Charon, so the two phones do not sound alike. ElevenLabs is only a fallback after Gemini, and the browser's voice speaks last. The Cloud Run cap `GEMINI_TTS_PER_DAY` goes from 300 to 1000 in `scripts/deploy-cloud-run.sh`, because the buyer's lines count too. This change is not deployed yet.
+  Tests came first and failed first. They cover the role in the Gemini request, the refusal of a bad role in the server, and the new module `src/adapters/browser/voices.js` that holds the voice choice. Then `npm test` **306/306** and `check:arch` 18 files and 0 violations. `public/app.js` shrank to 849 lines, because the voice choice moved out.
+  Browser check (headless Chromium, the Gemini route stubbed): in the scripted call, the page asked Gemini for 3 owner lines and 6 buyer lines. A Hindi buyer line was one of them. It sent no ElevenLabs request and logged no console error. Real Gemini, six lines through a local server: the owner voice spoke Tamil and English, and the buyer voice spoke Hindi, Tamil and English. Each answer was a valid WAV file in 1.1 to 2.2 s.
+  Not checked: how the voices sound (nobody listened, above all to the Tamil), the Cloud Run deploy, and Vercel, which does not serve `/api/gemini-tts`.
 
 - 2026-12-13 (the owner's list: the font, and the ROI meter on a new Numbers tab): the font change and the Numbers tab are in two commits on `main`. The owner said "push it", and the push followed. No deploy exists for this work: Cloud Run still runs revision `kaasupesu-00020-fxl`, so the live link does not show them yet.
   Tests came first and failed first. The font test failed on the old font. The ROI tests failed on a missing export. The view tests failed on a missing module. The crawl test failed with a 404 for `numbers.js`. Then `npm test` **301/301**, `check:arch` 17 files and 0 violations, `check:secrets` 0 findings, `check:vault` 6/6.

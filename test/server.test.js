@@ -91,7 +91,9 @@ test('Gemini TTS needs its own switch and a Google Cloud project, and a bad requ
   });
   assert.equal((await speak({ text: 'vanakkam', tone: 'shouting' })).status, 400); // a tone the lines never use
   assert.equal((await speak({ text: '   ' })).status, 400);
-  const spent = await speak({ text: 'vanakkam', tone: 'warmly' });
+  assert.equal((await speak({ text: 'vanakkam', role: 'judge' })).status, 400); // a role other than the two phones
+  assert.equal((await speak({ text: 'vanakkam', role: { x: 1 } })).status, 400);
+  const spent = await speak({ text: 'vanakkam', tone: 'warmly', role: 'buyer' });
   assert.equal(spent.status, 429); // the daily cap is spent: refused before Google is asked
   assert.deepEqual(await spent.json(), { error: 'daily_limit' });
 });

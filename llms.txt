@@ -32,7 +32,7 @@ are stale for the Gemini build.
 - [src/adapters/server/live-limits.js](src/adapters/server/live-limits.js): the spend caps for calls at once, a day and a call's length
 - [src/adapters/browser/live-client.js](src/adapters/browser/live-client.js): microphone up (16 kHz), voice down (24 kHz), the playback queue flushed on `interrupted`
 - [src/adapters/browser/capture-worklet.js](src/adapters/browser/capture-worklet.js): the microphone worklet
-- [src/adapters/server/gemini-tts.js](src/adapters/server/gemini-tts.js): the one place that calls Gemini TTS for the owner's replies
+- [src/adapters/server/gemini-tts.js](src/adapters/server/gemini-tts.js): the one place that calls Gemini TTS, for every spoken line
 
 ## The rules and the first prototype
 

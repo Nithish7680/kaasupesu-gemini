@@ -11,7 +11,10 @@ export const STT_MODEL = 'scribe_v3'; // ElevenLabs' most accurate model for rec
 // Gemini text-to-speech on the Agent Platform. Flash-Lite is Google's pick for voice-agent replies (Gemini 3.8 Flash TTS
 // is the more expressive one). The 3.8 TTS models run in global, us and eu only, not in asia-south1, where Live runs.
 export const GEMINI_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
-export const GEMINI_TTS_VOICE = 'Kore';
+export const GEMINI_TTS_VOICE = 'Kore'; // the owner's phone
+export const GEMINI_TTS_BUYER_VOICE = 'Charon'; // the buyer's phone, so the two phones do not sound alike
+const GEMINI_TTS_VOICES = Object.freeze({ owner: GEMINI_TTS_VOICE, buyer: GEMINI_TTS_BUYER_VOICE });
+export const GEMINI_TTS_ROLES = Object.freeze(Object.keys(GEMINI_TTS_VOICES));
 export const GEMINI_TTS_LOCATION = 'global';
 // Gemini listening: the owner's recording to text. 3.8 Flash with thinking off answered in 1.6 to 3.5 s a line (6 Dec).
 export const GEMINI_STT_MODEL = 'gemini-3.8-flash';
@@ -232,15 +235,16 @@ export function readGeminiExtractResult(response) {
   return { ...fields, phone: digits.length >= 10 && digits.length <= 13 ? digits : null, dueDateText: clean(json.due_date_text, LIMITS.dateText) };
 }
 
-// Gemini text-to-speech: the line, with its tone as a style for the voice. Gemini detects the language from the
-// script, so none is named.
-export function buildGeminiTtsRequest(text, { tone = null } = {}) {
+// Gemini text-to-speech: the line, with its tone as a style for the voice, and the voice of the phone that speaks it
+// (the owner's or the buyer's). Gemini detects the language from the script, so none is named.
+export function buildGeminiTtsRequest(text, { tone = null, role = 'owner' } = {}) {
   if (tone !== null && !Object.hasOwn(GEMINI_STYLES, tone)) throw new Error(`unknown tone: ${tone}`);
+  if (!Object.hasOwn(GEMINI_TTS_VOICES, role)) throw new Error(`unknown voice role: ${role}`);
   const part = tone ? { text, speechMetadata: { style: GEMINI_STYLES[tone] } } : { text };
   return {
     model: GEMINI_TTS_MODEL,
     contents: [{ role: 'user', parts: [part] }],
-    config: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { voice: GEMINI_TTS_VOICE } } },
+    config: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { voice: GEMINI_TTS_VOICES[role] } } },
   };
 }
 

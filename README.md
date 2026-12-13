@@ -29,8 +29,9 @@ The step names are the words of problem statement 04.
   service with the earlier name Vertex AI), in `asia-south1`. Gemini speaks the opening lines and listens, and the
   buyer can interrupt it. When the buyer cuts in, Gemini sends `interrupted` and the browser drops the voice still
   in the queue.
-- **The owner's replies: Gemini TTS** (`gemini-3.8-flash-lite-tts`, voice Kore, with a tone for each line), as well as
-  the text. It is on only with `GEMINI_TTS=1`, and any failure falls to the next voice.
+- **Every spoken line: Gemini TTS** (`gemini-3.8-flash-lite-tts`, with a tone for each line). The owner's phone has the
+  voice Kore, and the buyer's phone has the voice Charon, so the two phones do not sound alike. The text always shows.
+  It is on only with `GEMINI_TTS=1`. Any failure falls to the next voice.
 - **The owner's voice notes: Gemini hears them** (`gemini-3.8-flash`, `thinkingBudget` 0). The page records while the
   owner holds the button, and Gemini writes the Tanglish in Roman letters for the rules to read. The page sends a clip
   only if it was loud enough, because Gemini made a sentence out of a silent clip. On only with `GEMINI_STT=1`.
@@ -141,9 +142,9 @@ The first prototype was turn-based, and it stays as the fallback when live calls
 recognition hears the owner. Built-in rules ([src/parse.js](src/parse.js)) read the note and the replies. The
 browser's voice speaks the fixed lines ([src/lines.js](src/lines.js)).
 
-With keys in `.env`, the same path can use OpenAI (`gpt-6-luna`, checked by the same rules) to read and ElevenLabs
-Eleven v4 to speak. ElevenLabs Scribe can listen to the owner, which needs both keys. Copy `.env.example` to `.env`
-to turn it on, and run `npm run smoke` to check those keys. Keys stay on the server. `docker compose up` never uses
+With keys in `.env`, the same path can use OpenAI (`gpt-6-luna`, checked by the same rules) to read. ElevenLabs
+Eleven v4 speaks only when Gemini TTS is off or fails. ElevenLabs Scribe can listen to the owner, which needs both keys. Copy `.env.example` to `.env`
+to turn it on, and run `npm run smoke` to check those keys. Keys stay on the server, and `docker compose up` never uses
 keys.
 
 ## Environment variables
@@ -158,7 +159,7 @@ All are optional: the app starts and works with none, and `docker compose up` pa
 | `LIVE_MAX_CALLS` | Live calls at once, for everyone together | `2` |
 | `LIVE_CALLS_PER_DAY` | New live calls a day (the day turns at midnight IST) | `50` |
 | `LIVE_CALL_MAX_S` | The longest live call, in seconds | `300` |
-| `GEMINI_TTS` | `1` speaks the owner's replies with Gemini TTS, in the `global` location. It needs `GOOGLE_CLOUD_PROJECT` | Empty: off |
+| `GEMINI_TTS` | `1` speaks every line with Gemini TTS, in the `global` location. It needs `GOOGLE_CLOUD_PROJECT` | Empty: off |
 | `GEMINI_TTS_PER_DAY` | Lines of Gemini TTS a day for everyone together. `0` stops them | `500` |
 | `GEMINI_STT` | `1` turns the owner's hold-to-talk clips into text with `gemini-3.8-flash`, in the `global` location. It needs `GOOGLE_CLOUD_PROJECT` | Empty: the browser's recognition |
 | `GEMINI_STT_PER_DAY` | Clips that Gemini transcribes a day for everyone together. `0` stops them | `500` |
@@ -166,7 +167,7 @@ All are optional: the app starts and works with none, and `docker compose up` pa
 | `GEMINI_READ_PER_DAY` | Notes that Gemini reads a day for everyone together. `0` stops them | `500` |
 | `PUBLIC_HOST` | On a public service only: its own host names, comma-separated, no `https://` | Empty |
 | `OPENAI_API_KEY` | Turns on the GPT reader | Empty: the built-in rules |
-| `ELEVENLABS_API_KEY` | Turns on the ElevenLabs voice. With `OPENAI_API_KEY`, ElevenLabs also listens | Empty: the browser's voice and recognition |
+| `ELEVENLABS_API_KEY` | Turns on the ElevenLabs voice, used after Gemini TTS. With `OPENAI_API_KEY`, ElevenLabs also listens | Empty: the browser's voice and recognition |
 | `HOST` | The address the server listens on | `127.0.0.1` with `npm start`, `0.0.0.0` in the Docker image |
 | `PORT` | The port the server listens on | `8787` |
 | `SMOKE_PORT` | The port that `npm run smoke` uses for its own server. Read from the shell | `8797` |

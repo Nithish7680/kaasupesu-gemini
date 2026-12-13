@@ -7,7 +7,7 @@ import { TODAY } from '../src/lines.js';
 import {
   MODEL, TTS_MODEL, TTS_VOICES, buildExtractRequest, buildClassifyRequest, readJsonResult,
   validateClassification, validateExtraction, buildTtsRequest, STT_MODEL, buildSttForm, readSttResult,
-  VOICE_TONES, GEMINI_TTS_MODEL, GEMINI_TTS_VOICE, GEMINI_TTS_LOCATION, buildGeminiTtsRequest, readGeminiTtsResult,
+  VOICE_TONES, GEMINI_TTS_MODEL, GEMINI_TTS_VOICE, GEMINI_TTS_BUYER_VOICE, GEMINI_TTS_LOCATION, buildGeminiTtsRequest, readGeminiTtsResult,
   GEMINI_STT_MODEL, GEMINI_STT_LOCATION, buildGeminiSttRequest, readGeminiSttResult,
   buildGeminiExtractRequest, readGeminiExtractResult, GEMINI_READ_MODEL,
 } from '../src/ai.js';
@@ -181,6 +181,15 @@ test('the Gemini TTS request names the model and voice, asks for audio, and send
   assert.deepEqual(request.config.responseModalities, ['AUDIO']);
   assert.equal(request.config.speechConfig.voiceConfig.voice, GEMINI_TTS_VOICE);
   assert.deepEqual(request.contents, [{ role: 'user', parts: [{ text: 'வணக்கம்', speechMetadata: { style: 'warm and friendly' } }] }]);
+});
+
+test('the buyer phone speaks with its own Gemini voice, the owner keeps hers, and an unknown role is refused', () => {
+  const voiceOf = (request) => request.config.speechConfig.voiceConfig.voice;
+  assert.equal(voiceOf(buildGeminiTtsRequest('hello')), GEMINI_TTS_VOICE); // no role: the owner's voice, as before
+  assert.equal(voiceOf(buildGeminiTtsRequest('hello', { role: 'owner' })), GEMINI_TTS_VOICE);
+  assert.equal(voiceOf(buildGeminiTtsRequest('hello', { role: 'buyer' })), GEMINI_TTS_BUYER_VOICE);
+  assert.notEqual(GEMINI_TTS_BUYER_VOICE, GEMINI_TTS_VOICE); // two phones, two voices
+  for (const role of ['judge', '', null, 7, '__proto__']) assert.throws(() => buildGeminiTtsRequest('hello', { role }), /voice role/, String(role));
 });
 
 test('every tone the lines use has a Gemini style, and a line with no tone sends none', () => {

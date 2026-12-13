@@ -60,6 +60,7 @@ const STATIC = new Map([
   ['/src/flows.js', ['src/flows.js', JS]],
   ['/src/adapters/browser/screen.js', ['src/adapters/browser/screen.js', JS]],
   ['/src/adapters/browser/numbers.js', ['src/adapters/browser/numbers.js', JS]],
+  ['/src/adapters/browser/voices.js', ['src/adapters/browser/voices.js', JS]],
   ['/src/adapters/browser/live-client.js', ['src/adapters/browser/live-client.js', JS]],
   ['/src/adapters/browser/capture-worklet.js', ['src/adapters/browser/capture-worklet.js', JS]],
   ['/src/application/live-turns.js', ['src/application/live-turns.js', JS]],
@@ -219,12 +220,14 @@ async function handleGeminiTts(req, res) {
   const body = await readJson(req);
   const tone = body.tone ?? null;
   if (tone !== null && !ai.VOICE_TONES.includes(tone)) throw new HttpError(400, 'bad_tone');
+  const role = body.role ?? 'owner';
+  if (!ai.GEMINI_TTS_ROLES.includes(role)) throw new HttpError(400, 'bad_role');
   const text = requireText(body.text, LIMITS.speech);
   const refused = speakLimits.admit();
   if (refused) throw new HttpError(429, refused);
   let response;
   try {
-    response = await speakWithGemini(ai.buildGeminiTtsRequest(text, { tone }));
+    response = await speakWithGemini(ai.buildGeminiTtsRequest(text, { tone, role }));
   } catch (err) {
     console.error(`[gemini-tts] ${err.message}`);
     throw new HttpError(502, 'gemini_tts_unavailable');
@@ -386,7 +389,7 @@ server.listen(PORT, HOST, () => {
   const listening = ELEVENLABS_KEY && OPENAI_KEY ? `ElevenLabs (${ai.STT_MODEL})`
     : GEMINI_STT_ON ? `Gemini (${ai.GEMINI_STT_MODEL}, ${ai.GEMINI_STT_LOCATION}), at most ${GEMINI_STT_PER_DAY} a day` : 'browser';
   console.log(`  listening: ${listening} · voice: ${voice} · reading: ${reading}`);
-  if (GEMINI_TTS_ON) console.log(`  owner voice: Gemini TTS (${ai.GEMINI_TTS_MODEL}, ${ai.GEMINI_TTS_LOCATION}), at most ${GEMINI_TTS_PER_DAY} lines a day`);
+  if (GEMINI_TTS_ON) console.log(`  voice: Gemini TTS (${ai.GEMINI_TTS_MODEL}, ${ai.GEMINI_TTS_LOCATION}), at most ${GEMINI_TTS_PER_DAY} lines a day`);
   if (!OPENAI_KEY) console.log('  OpenAI key not set: GPT reading is off (see the README, "Environment variables").');
   if (!ELEVENLABS_KEY) console.log(`  ElevenLabs key not set: the browser's voice speaks (see the README, "Environment variables").`);
   console.log(LIVE_ON ? `  live calls: Gemini Live (${GCP_PROJECT}, ${GCP_LOCATION})`
@@ -406,7 +409,7 @@ function warmUpGemini() {
     }],
     [listenWithGemini && GEMINI_STT_PER_DAY > 0, 'listening', () => listenWithGemini({ model: ai.GEMINI_STT_MODEL,
       contents: [{ role: 'user', parts: [{ text: 'Say OK.' }] }], config: { thinkingConfig: { thinkingBudget: 0 }, ...slow } })],
-    [speakWithGemini && GEMINI_TTS_PER_DAY > 0, 'owner voice', () => {
+    [speakWithGemini && GEMINI_TTS_PER_DAY > 0, 'voice', () => {
       const request = ai.buildGeminiTtsRequest('Vanakkam');
       return speakWithGemini({ ...request, config: { ...request.config, ...slow } });
     }],
