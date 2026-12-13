@@ -12,6 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const START_TIMEOUT_MS = 5000;
 const JS_TYPE = /^text\/javascript\b/;
 const MODULE_SCRIPT = /<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"/g;
+const FONT_FILE = /url\(\s*["']?(\/fonts\/[^"')]+\.woff2)["']?\s*\)/g;
 const ADD_MODULE = /\baddModule\s*\(\s*(['"`])([^'"`\n$]+)\1\s*\)/g;
 const PRIVATE_PATHS = ['/server.js', '/.env', '/package.json', '/CLAUDE.md', '/docs/private/terms-notes.md',
   '/src/ai.js', '/src/adapters/server/ai.js', '/spikes/spike1/spike1.mjs', '/api/ai.js', '/src/'];
@@ -111,6 +112,21 @@ test('the page and every module send the security headers', () => {
   assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'self'/);
   const missing = [...site.modules].filter(([, module]) => module.nosniff !== 'nosniff').map(([url]) => pathOf(url));
   assert.deepEqual(missing, []);
+});
+
+// The owner chose Plus Jakarta Sans (Google Fonts, SIL OFL). It is self-hosted because the page's CSP has no font host.
+test('the page sets Plus Jakarta Sans first, and every font file it names is served as font/woff2', async () => {
+  const html = await (await fetch(`${base}/`)).text();
+  assert.match(html, /--sans:\s*"Plus Jakarta Sans"/);
+  assert.doesNotMatch(html, /Bricolage/);
+  const files = [...html.matchAll(FONT_FILE)].map((match) => match[1]);
+  assert.ok(files.length >= 2, 'the latin and latin-ext files must both be named');
+  const answers = await Promise.all(files.map(async (pathname) => {
+    const response = await fetch(`${base}${pathname}`);
+    await response.arrayBuffer();
+    return `${pathname} -> ${response.status} ${response.headers.get('content-type')}`;
+  }));
+  assert.deepEqual(answers.filter((answer) => !answer.endsWith('-> 200 font/woff2')), []);
 });
 
 test('server-only and private paths answer 404', async () => {

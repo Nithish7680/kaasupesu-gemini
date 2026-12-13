@@ -9,18 +9,25 @@
   /* A turmeric poster: the story on the left (what KaasuPesu does and which of its five steps the demo is on), and two
      phones on the right, so a viewer sees both ends of the chase at once. Haldi yellow is the brand ("kaasu" is an old
      gold coin); ink is the action colour. Inside each phone, a bill book: ruled rows on paper, mono for money, dates
-     and times. Bricolage Grotesque (SIL OFL, self-hosted) for type; the system mono for figures. Corners: --r on
+     and times. Plus Jakarta Sans (Google Fonts, SIL OFL, self-hosted: the CSP allows no font host) for type; the
+     system mono for figures. latin-ext holds the rupee sign. Tamil and Hindi fall to the system fonts. Corners: --r on
      controls, 14px on chat bubbles (4px at the speaker's corner), the phone's own radius on the frame. */
   @font-face {
-    font-family: "Bricolage Grotesque"; src: url("/fonts/bricolage-grotesque.woff2") format("woff2");
+    font-family: "Plus Jakarta Sans"; src: url("/fonts/plus-jakarta-sans-latin.woff2") format("woff2");
     font-weight: 200 800; font-display: swap;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+  @font-face {
+    font-family: "Plus Jakarta Sans"; src: url("/fonts/plus-jakarta-sans-latin-ext.woff2") format("woff2");
+    font-weight: 200 800; font-display: swap;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
   }
   :root {
     --page: #f2b200; --page-glow: #ffd54d; --page-ink: #161616; --page-muted: #4a3a00;
     --bg: #f7f7f4; --field: #ffffff; --ink: #161616; --muted: #5d5d58; --line: #dddcd6; --soft: #ecebe6;
     --accent: #f2b200; --on-accent: #161616; --mine: #fbeec4; --ok: #1d6a3b; --warn: #b3261e; --live: #b42318;
     --bar: #161616; --on-bar: #f7f7f4; --wa: #d9fdd3; --wa-app: #25d366; --bezel: #161616;
-    --sans: "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
     --r: 8px;
     color-scheme: light dark; /* scrollbars follow the theme */
@@ -183,6 +190,17 @@
   .bill .amt { display: block; font-size: 1.45rem; letter-spacing: -0.03em; line-height: 1.25; }
   .bill .meta { display: block; font: 0.85rem var(--sans); color: var(--muted); }
   .bill .row button { padding: 7px 16px; font-size: 0.9rem; border-radius: 999px; }
+  /* The Numbers tab: promised and paid apart, the days saved, the owner's own rate, and the interest at that rate. */
+  .roi .card { gap: 10px; padding: 2px 0 14px; }
+  .roi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .roi p, .roi-rate { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .roi-rate { gap: 6px; }
+  .roi-k { font: 0.7rem var(--mono); color: var(--muted); }
+  .roi-v { font-weight: 700; font-size: 1.3rem; letter-spacing: -0.02em; line-height: 1.25; }
+  .roi .meta { display: block; font: 0.8rem var(--sans); color: var(--muted); }
+  .roi-rate input { min-height: 44px; padding: 8px 12px; border: 2px solid var(--accent); border-radius: var(--r); background: var(--field); color: var(--ink); font: inherit; }
+  .roi-rate input::placeholder { color: var(--muted); opacity: 1; }
+  .roi-note { border-top: 1px solid var(--line); padding-top: 8px; }
   .status { font: 700 0.7rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: var(--muted); }
   .s-promised, .s-paid { color: var(--ok); }
   .s-missed, .s-past-45-days, .s-disputed, .s-refused { color: var(--warn); }
@@ -286,6 +304,7 @@
         <nav class="tabs" role="tablist" aria-label="Owner's screens">
           <button type="button" role="tab" data-tab="owner" aria-selected="true">Owner chat</button>
           <button type="button" role="tab" data-tab="bills" aria-selected="false">Bills</button>
+          <button type="button" role="tab" data-tab="numbers" aria-selected="false">Numbers</button>
         </nav>
         <div class="screen" id="owner-screen"></div>
       </div>

@@ -1,13 +1,13 @@
-// The KaasuPesu screen: owner chat, call simulator and bills. Vanilla JS over the same pure modules the tests
-// drive (src/flows.js). App data is never mutated: update() swaps in a new object and re-renders.
-// Device handles (speech recognition), the dictation timer and the speech queue are the only mutable pieces, by
-// necessity.
+// The KaasuPesu screen: owner chat, call simulator, bills and numbers. Vanilla JS over the same pure modules the tests
+// drive (src/flows.js). App data is never mutated: update() swaps in a new object and re-renders. Device handles
+// (speech recognition), the dictation timer and the speech queue are the only mutable pieces, by necessity.
 import {
   TODAY, OWNER, CONTACTS, BILLS, OWNER_SCRIPT, SAMPLE_REPLIES, SAMPLE_YES_NO, INTENT_LABELS,
   ownerLines, rupees, dayMonth, shortDate,
 } from '/src/lines.js';
 import { daysBetween } from '/src/parse.js';
 import { setUpScreen } from '/src/adapters/browser/screen.js';
+import { isRateFocused, renderNumbers } from '/src/adapters/browser/numbers.js';
 import { openLiveCall } from '/src/adapters/browser/live-client.js';
 import { applyLiveEvent, liveStats, liveStatus, startLiveCall } from '/src/application/live-turns.js';
 import {
@@ -563,7 +563,7 @@ function render() {
   document.querySelectorAll('[data-clock]').forEach((clock) => { clock.textContent = clockNow(); });
   $steps.innerHTML = renderSteps(storyStep());
   $buyerLabel.textContent = buyerLabel();
-  $owner.innerHTML = app.tab === 'bills' ? renderBills() : renderOwner();
+  if (!(app.tab === 'numbers' && isRateFocused())) $owner.innerHTML = app.tab === 'bills' ? renderBills() : app.tab === 'numbers' ? renderNumbers(app.bills, TODAY) : renderOwner();
   $buyer.innerHTML = renderBuyer();
   document.querySelectorAll('.chat, .call-scroll').forEach((list) => { list.scrollTop = list.scrollHeight; });
   if (focusedForm) document.querySelector(`form[data-form="${focusedForm}"] input`)?.focus();

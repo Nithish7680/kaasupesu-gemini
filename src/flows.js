@@ -374,6 +374,44 @@ export function billStatus(bill, today) {
   return daysBetween(bill.billDate, today) > LEGAL_DAYS ? 'Past 45 days' : 'Waiting';
 }
 
+// --- The Numbers tab ------------------------------------------------------------------------------
+
+export const AVERAGE_PAYMENT_DAYS = 73; // Recordent's 2026 average days to be paid: a vendor claim, and the screen says so
+const DAYS_A_YEAR = 365;
+export const MAX_RATE_PERCENT = 100;
+
+// The owner's yearly rate as a number, or null. A rate that is missing, zero or beyond reason is never replaced by a guess.
+function parseRate(ratePercent) {
+  const rate = typeof ratePercent === 'string' ? Number.parseFloat(ratePercent) : ratePercent;
+  return Number.isFinite(rate) && rate > 0 && rate <= MAX_RATE_PERCENT ? rate : null;
+}
+
+// What the chase is worth, from the bills the buyer says are paid and the promises still ahead of today. A missed,
+// refused, disputed or waiting bill counts for nothing, and a promise is not a payment. A bill saves the days it
+// beats the 73-day average by, never below zero. Interest saved is simple interest at the typed rate, on each bill
+// for its saved days, and it stays null until there is a valid rate.
+export function roiSummary(bills, { today, ratePercent } = {}) {
+  const rate = parseRate(ratePercent);
+  const counted = bills.flatMap((bill) => {
+    const status = billStatus(bill, today);
+    if (status !== 'Paid' && status !== 'Promised') return [];
+    const daysToPay = daysBetween(bill.billDate, status === 'Paid' ? today : bill.promisedDate);
+    return [{ status, amount: bill.amount, daysSaved: Math.max(0, AVERAGE_PAYMENT_DAYS - daysToPay) }];
+  });
+  const total = (items, pick) => items.reduce((sum, item) => sum + pick(item), 0);
+  const group = (status) => {
+    const items = counted.filter((item) => item.status === status);
+    return { count: items.length, amount: total(items, (item) => item.amount) };
+  };
+  return {
+    paid: group('Paid'),
+    promised: group('Promised'),
+    averageDaysSaved: counted.length ? Math.round(total(counted, (item) => item.daysSaved) / counted.length) : 0,
+    interestSaved: rate === null ? null
+      : Math.round(total(counted, (item) => (item.amount * (rate / 100) * item.daysSaved) / DAYS_A_YEAR)),
+  };
+}
+
 export function formatOffset(seconds) {
   const s = Math.max(0, Math.round(Number(seconds) || 0));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;

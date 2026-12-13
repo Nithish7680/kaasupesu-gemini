@@ -59,10 +59,12 @@ const STATIC = new Map([
   ['/src/parse.js', ['src/parse.js', JS]],
   ['/src/flows.js', ['src/flows.js', JS]],
   ['/src/adapters/browser/screen.js', ['src/adapters/browser/screen.js', JS]],
+  ['/src/adapters/browser/numbers.js', ['src/adapters/browser/numbers.js', JS]],
   ['/src/adapters/browser/live-client.js', ['src/adapters/browser/live-client.js', JS]],
   ['/src/adapters/browser/capture-worklet.js', ['src/adapters/browser/capture-worklet.js', JS]],
   ['/src/application/live-turns.js', ['src/application/live-turns.js', JS]],
-  ['/fonts/bricolage-grotesque.woff2', ['public/fonts/bricolage-grotesque.woff2', 'font/woff2']],
+  ['/fonts/plus-jakarta-sans-latin.woff2', ['public/fonts/plus-jakarta-sans-latin.woff2', 'font/woff2']],
+  ['/fonts/plus-jakarta-sans-latin-ext.woff2', ['public/fonts/plus-jakarta-sans-latin-ext.woff2', 'font/woff2']],
   ['/sounds/street-market-ambience.mp3', ['public/sounds/street-market-ambience.mp3', 'audio/mpeg']],
 ]);
 const HEADERS = {

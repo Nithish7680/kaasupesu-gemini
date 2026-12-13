@@ -178,7 +178,7 @@ account that holds only the Vertex AI user role. It spends the project's credit,
 
 | Command | What it checks |
 |---|---|
-| `npm test` | 298 tests with no network: the rules, the gate, the relay with a scripted Gemini session, the adapters, and the rule that no key-shaped string is tracked |
+| `npm test` | 301 tests with no network: the rules, the gate, the relay with a scripted Gemini session, the adapters, and the rule that no key-shaped string is tracked |
 | `npm run check:arch` | The layer rule: domain, application and each adapter side import only what the rule allows, and the pure layers import no `node:` module or package |
 | `npm run check:secrets` | No key-shaped string in a tracked file |
 | `npm run check:vault` | The notes: every link resolves, each note follows its type, and a note with `ste: true` has no STE error |
