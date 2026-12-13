@@ -85,7 +85,7 @@
   .theme-menu button:hover { background: var(--soft); }
   .theme-menu button[aria-checked="true"]::before { content: "✓"; position: absolute; left: 10px; color: var(--accent); font-weight: 700; }
 
-  .app { max-width: 1380px; margin: 0 auto; min-height: 100vh; min-height: var(--screen-h, 100dvh); padding: 20px 28px; display: grid;
+  .app { max-width: 1720px; margin: 0 auto; min-height: 100vh; min-height: var(--screen-h, 100dvh); padding: 20px 28px; display: grid;
     grid-template-columns: minmax(270px, 360px) auto; justify-content: center; align-items: center; gap: 44px; }
 
   /* The story column */
@@ -113,13 +113,21 @@
   .meta-row { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
   #sound { border: 0; background: none; padding: 0; font: inherit; color: var(--page-ink); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
-  /* The two devices, tablet-sized so a viewer can read both conversations */
-  .stage { display: grid; grid-template-columns: repeat(2, minmax(0, 520px)); justify-content: center; align-items: start; gap: 28px; }
+  /* The two devices: the owner's laptop and the buyer's phone, big enough to read both conversations */
+  .stage { display: grid; grid-template-columns: minmax(0, 780px) minmax(0, 440px); justify-content: center; align-items: start; gap: 28px; }
   .phone { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .phone-label { margin: 0; font: 700 0.78rem var(--mono); color: var(--page-ink); text-align: center; letter-spacing: 0.02em; }
   .device { position: relative; height: min(860px, calc(var(--screen-h, 100dvh) - 76px)); min-height: 540px; display: flex; flex-direction: column; background: var(--bg); border: 12px solid var(--bezel); border-radius: 32px; padding: 8px 18px 14px; overflow: hidden; box-shadow: 0 30px 60px -30px rgb(40 28 0 / 0.55), 0 0 0 1px rgb(0 0 0 / 0.08); }
   .device::before { content: ""; position: absolute; top: 13px; left: 50%; transform: translateX(-50%); width: 10px; height: 10px; border-radius: 50%; background: var(--bezel); box-shadow: 0 0 0 2px color-mix(in srgb, var(--bezel) 30%, transparent); z-index: 2; }
   .statusbar { display: flex; justify-content: space-between; align-items: center; height: 26px; padding: 0 8px; font: 600 0.74rem var(--mono); color: var(--ink); flex: none; }
+  /* The owner's device is a laptop: a wide screen with a window bar, on a thin base. The buyer keeps a phone. */
+  .laptop { align-self: center; }
+  .laptop .device { height: min(640px, calc(var(--screen-h, 100dvh) - 120px)); border-width: 12px 12px 16px; border-radius: 18px 18px 8px 8px; }
+  .laptop::after { content: ""; display: block; height: 14px; margin: -8px -28px 0; border-radius: 2px 2px 16px 16px; background: linear-gradient(to bottom, color-mix(in srgb, var(--bezel) 72%, #9a9a9a), var(--bezel)); box-shadow: 0 16px 26px -16px rgb(0 0 0 / 0.5); }
+  .laptop .statusbar .lights { display: inline-flex; gap: 6px; }
+  .laptop .statusbar .lights i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
+  .laptop .statusbar .lights i:nth-child(2) { background: #febc2e; }
+  .laptop .statusbar .lights i:nth-child(3) { background: #28c840; }
   .appbar { margin: 4px -18px 0; padding: 10px 18px; background: var(--bar); color: var(--on-bar); display: flex; align-items: center; gap: 10px; flex: none; }
   .appbar strong { display: block; font-weight: 700; line-height: 1.1; }
   .appbar small { color: color-mix(in srgb, var(--on-bar) 70%, transparent); font-size: 0.78rem; }
@@ -251,6 +259,7 @@
   }
   @media (max-width: 819px) {
     .stage { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .laptop::after { margin: -6px 0 0; } /* a stacked laptop's base stays inside the window */
     .device { height: 86dvh; min-height: 520px; border-width: 6px; border-radius: 30px; padding: 6px 10px 10px; }
     .device::before { top: 6px; width: 64px; height: 16px; }
     .appbar, .caller { margin-left: -10px; margin-right: -10px; }
@@ -296,10 +305,10 @@
     </div>
   </aside>
   <main class="stage" id="stage">
-    <section class="phone" aria-labelledby="owner-label">
+    <section class="phone laptop" aria-labelledby="owner-label">
       <p class="phone-label" id="owner-label">Owner</p>
       <div class="device">
-        <div class="statusbar" aria-hidden="true"><span data-clock></span><span>5G ▮▮▮</span></div>
+        <div class="statusbar" aria-hidden="true"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span data-clock></span></div>
         <div class="appbar"><svg class="appicon" aria-hidden="true" focusable="false"><use href="#kp-mark-bold"/></svg><div><strong>KaasuPesu</strong><small id="owner-sub"></small></div></div>
         <nav class="tabs" role="tablist" aria-label="Owner's screens">
           <button type="button" role="tab" data-tab="owner" aria-selected="true">Owner chat</button>

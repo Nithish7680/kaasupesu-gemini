@@ -2,10 +2,10 @@
 // switches between the two themes. Moved out of public/app.js without a change in behaviour, to make room there for
 // the live call.
 
-// Fit the wide layout to the window, as browser zoom would: it is laid out for a window of about 1560 by 990 px,
+// Fit the wide layout to the window, as browser zoom would: it is laid out for a window of about 1720 by 990 px,
 // and a laptop screen is smaller, so it scales down (to 75% on a 1322 by 746 window). Narrow windows stack the
 // phones instead and keep full size. --screen-h is the window height in zoomed pixels, for the phones' height.
-const LAYOUT_SIZE = { width: 1560, height: 990 };
+const LAYOUT_SIZE = { width: 1720, height: 990 }; // the story, the owner's laptop and the buyer's phone
 const WIDE_FROM = 1181; // the width at which the story sits beside the phones (index.html's media query)
 const SMALLEST_FIT = 0.65;
 // Two themes: the ₹500 note (the default) and turmeric. The choice is kept in this browser when storage allows;
