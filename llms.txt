@@ -48,7 +48,7 @@ are stale for the Gemini build.
 
 ## Checks
 
-- `npm test`: 301 tests, no network (`node --test`)
+- `npm test`: 313 tests, no network (`node --test`)
 - `npm run check:arch`, `npm run check:secrets`, `npm run check:vault`: the layer rule, no key-shaped string in tracked files, every note link resolves
 - [test/live-call.test.js](test/live-call.test.js), [test/live-turns.test.js](test/live-turns.test.js), [test/live-relay.test.js](test/live-relay.test.js): the live call with a scripted Gemini session
 - [test/gemini-live.test.js](test/gemini-live.test.js), [test/gemini-tts.test.js](test/gemini-tts.test.js): the two Google adapters with a fake SDK

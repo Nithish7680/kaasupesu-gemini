@@ -17,7 +17,7 @@ Until 6 Dec, the public link used the browser's recognition and voice for the ow
 
 On the public link, Gemini does each model step for the owner:
 
-- `gemini-3.8-flash`, in the region `global`, changes the hold-to-talk audio of the owner into text.
+- `gemini-3.5-flash-lite`, in the region `global`, changes the hold-to-talk audio of the owner into text. Until 13 Dec this was `gemini-3.8-flash`.
 - `gemini-3.5-flash-lite` reads the note: the buyer, the business, the phone number, the amount, the bill date and the call language.
 - Gemini TTS, `gemini-3.8-flash-lite-tts` with the voice Kore, speaks the replies to the owner.
 
@@ -28,6 +28,14 @@ Wispr Flow is out of the build. The path with OpenAI and ElevenLabs keys stays f
 The service account signs in to the four Gemini models, so the public link needs no key. One provider gives one bill.
 
 `gemini-3.8-flash` was too slow for the note, also when warm. So the faster Flash-Lite reads it. The code checks each field again. The rules resolve each date, and an error sends the note to the rules.
+
+On 13 Dec we tested 15 synthetic clips: 13 languages, plus Tanglish and Hinglish. Each clip was a small Opus audio file. `gemini-3.8-flash` gave a transcript for 9 of 15, with a median of 8 s and a worst case of 21 s. Flash-Lite gave a transcript for 15 of 15, with a median of 1.5 s and a worst case of 2.1 s.
+
+A transcript is not always right. Flash-Lite put Tamil words into the Malayalam text and Hindi words into the Odia text. Its Assamese text had words that do not match the speech. No native speaker checked any language.
+
+On the owner's own Tanglish, Flash-Lite is less exact. It wrote the demo note in Hindi, and "Tamil-la call pannu" as "Tamil naikalpana". The reader and the rules still took the right values. In the browser, those transcripts reached the Hindi call and the Tamil call (7 of 7 checks).
+
+On the same day, `gemini-3.8-flash` was right when it answered, but half of the requests ended in a timeout or a capacity error. So Flash-Lite now hears the owner.
 
 ## Results
 

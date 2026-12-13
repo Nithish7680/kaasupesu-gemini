@@ -29,10 +29,10 @@ The step names are the words of problem statement 04.
   service with the earlier name Vertex AI), in `asia-south1`. Gemini speaks the opening lines and listens, and the
   buyer can interrupt it. When the buyer cuts in, Gemini sends `interrupted` and the browser drops the voice still
   in the queue.
-- **Every spoken line: Gemini TTS** (`gemini-3.8-flash-lite-tts`, with a tone for each line). The owner's phone has the
-  voice Kore, and the buyer's phone has the voice Charon, so the two phones do not sound alike. The text always shows.
+- **Every spoken line: Gemini TTS** (`gemini-3.8-flash-lite-tts`, with a tone for each line). The owner's laptop has the
+  voice Kore, and the buyer's phone has the voice Charon, so the two devices do not sound alike. The text always shows.
   It is on only with `GEMINI_TTS=1`. Any failure falls to the next voice.
-- **The owner's voice notes: Gemini hears them** (`gemini-3.8-flash`, `thinkingBudget` 0). The page records while the
+- **The owner's voice notes: Gemini hears them** (`gemini-3.5-flash-lite`, `thinkingBudget` 0). The page records while the
   owner holds the button, and Gemini writes the Tanglish in Roman letters for the rules to read. The page sends a clip
   only if it was loud enough, because Gemini made a sentence out of a silent clip. On only with `GEMINI_STT=1`.
 - **The owner's note: Gemini reads it** (`gemini-3.5-flash-lite`, `GEMINI_READ=1`). Gemini returns the person, business,
@@ -119,7 +119,7 @@ The top line of the page shows "Gemini Live calls" when live calls are on. A cal
 
 ### The walk-through
 
-The page shows two phones side by side: the owner's (Owner chat, Bills and Numbers) and the buyer's. The app holds today at
+The page shows two devices side by side: the owner's laptop (Owner chat, Bills and Numbers) and the buyer's phone. The app holds today at
 20 November 2026, so every run is the same. A reload resets everything.
 
 1. **Owner chat.** Say, or type: *"Delhi-la Sharma Garments kitta forty thousand baakki irukku. October 12 bill.
@@ -161,7 +161,7 @@ All are optional: the app starts and works with none, and `docker compose up` pa
 | `LIVE_CALL_MAX_S` | The longest live call, in seconds | `300` |
 | `GEMINI_TTS` | `1` speaks every line with Gemini TTS, in the `global` location. It needs `GOOGLE_CLOUD_PROJECT` | Empty: off |
 | `GEMINI_TTS_PER_DAY` | Lines of Gemini TTS a day for everyone together. `0` stops them | `500` |
-| `GEMINI_STT` | `1` turns the owner's hold-to-talk clips into text with `gemini-3.8-flash`, in the `global` location. It needs `GOOGLE_CLOUD_PROJECT` | Empty: the browser's recognition |
+| `GEMINI_STT` | `1` turns the owner's hold-to-talk clips into text with `gemini-3.5-flash-lite`, in the `global` location. It needs `GOOGLE_CLOUD_PROJECT` | Empty: the browser's recognition |
 | `GEMINI_STT_PER_DAY` | Clips that Gemini transcribes a day for everyone together. `0` stops them | `500` |
 | `GEMINI_READ` | `1` has `gemini-3.5-flash-lite` read the owner's note (person, business, phone, amount, bill date, language) when no OpenAI key is set. It needs `GOOGLE_CLOUD_PROJECT` | Empty: the rules |
 | `GEMINI_READ_PER_DAY` | Notes that Gemini reads a day for everyone together. `0` stops them | `500` |
@@ -179,7 +179,7 @@ account that holds only the Vertex AI user role. It spends the project's credit,
 
 | Command | What it checks |
 |---|---|
-| `npm test` | 301 tests with no network: the rules, the gate, the relay with a scripted Gemini session, the adapters, and the rule that no key-shaped string is tracked |
+| `npm test` | 313 tests with no network: the rules, the gate, the relay with a scripted Gemini session, the adapters, and the rule that no key-shaped string is tracked |
 | `npm run check:arch` | The layer rule: domain, application and each adapter side import only what the rule allows, and the pure layers import no `node:` module or package |
 | `npm run check:secrets` | No key-shaped string in a tracked file |
 | `npm run check:vault` | The notes: every link resolves, each note follows its type, and a note with `ste: true` has no STE error |
