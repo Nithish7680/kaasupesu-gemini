@@ -13,7 +13,7 @@ const SERVER = fileURLToPath(new URL('../server.js', import.meta.url));
 // Keys are always given explicitly, so a developer's own .env never decides the result.
 function start(port, keys = {}) {
   const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', OPENAI_API_KEY: '', ELEVENLABS_API_KEY: '',
-    LIVE_CALLS: '', GEMINI_TTS: '', GEMINI_STT: '', GEMINI_READ: '', GOOGLE_CLOUD_PROJECT: '', ...keys };
+    LIVE_CALLS: '', GEMINI_TTS: '', GEMINI_STT: '', GEMINI_READ: '', GOOGLE_CLOUD_PROJECT: '', REDIS_URL: '', ...keys };
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   return new Promise((resolve, reject) => {
     child.stdout.on('data', (chunk) => {

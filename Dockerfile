@@ -1,4 +1,5 @@
-# KaasuPesu: Node plus the app's own files and its two packages, ws and the Gen AI SDK, which only live calls load.
+# KaasuPesu: Node plus the app's own files and its three packages: ws and the Gen AI SDK, which only live calls load, and
+# redis, which loads only when REDIS_URL is set.
 # The lockfile fixes their versions, and npm runs no install scripts.
 FROM node:24-alpine
 WORKDIR /app

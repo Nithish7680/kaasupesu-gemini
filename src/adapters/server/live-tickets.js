@@ -1,6 +1,7 @@
 // One-use tickets for the live call, and the checks on what a browser may ask for. A ticket holds bill facts that the
 // server validated, so no text from the browser ever reaches the instructions of the model.
 import { daysBetween } from '../../parse.js';
+import { ticketKey } from '../../application/state-port.js';
 
 export const TICKET_TTL_MS = 60_000;
 export const LANGUAGES = Object.freeze(['hi', 'ta', 'en']);
@@ -28,20 +29,20 @@ export function billFromRequest(body, { contacts, owner, today }) {
   return { ctx: { bill, contact, owner, today } };
 }
 
-export function createTicketStore({ now, randomId }) {
-  const tickets = new Map();
-  const prune = () => [...tickets].filter(([, ticket]) => ticket.expires < now()).forEach(([id]) => tickets.delete(id));
+// A ticket id is the one the server made, so anything else is refused before the store is asked.
+const TICKET_ID = /^[\w-]{1,64}$/;
+
+// Tickets live in a state store (memory, or Redis on a public service), so a ticket can be used once on any instance.
+export function createTicketStore({ store, randomId }) {
   return {
-    issue(ctx) {
-      prune();
+    async issue(ctx) {
       const id = randomId();
-      tickets.set(id, { ctx, expires: now() + TICKET_TTL_MS });
+      await store.put(ticketKey(id), ctx, TICKET_TTL_MS);
       return id;
     },
-    redeem(id) {
-      const ticket = tickets.get(id);
-      tickets.delete(id);
-      return ticket && ticket.expires >= now() ? ticket.ctx : null;
+    // The ticket is read and deleted in one step: a second try gets null, and so does one after 60 seconds.
+    async redeem(id) {
+      return typeof id === 'string' && TICKET_ID.test(id) ? store.take(ticketKey(id)) : null;
     },
   };
 }

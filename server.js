@@ -13,7 +13,10 @@ import * as ai from './src/ai.js';
 import { CONTACTS, OWNER, TODAY } from './src/lines.js';
 import { billFromRequest, createTicketStore, sameOrigin } from './src/adapters/server/live-tickets.js';
 import { createCallLimits } from './src/adapters/server/live-limits.js';
+import { createMemoryState } from './src/adapters/server/state-memory.js';
+import { selectState } from './src/adapters/server/state.js';
 import { geminiSpeak } from './src/adapters/server/gemini-tts.js';
+import { createSpeechCache } from './src/adapters/server/speech-cache.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(ROOT, '.env'));
@@ -48,6 +51,8 @@ const TIMEOUT_MS = 20_000;
 // request took 18 s and ended in DEADLINE_EXCEEDED (the 6 Dec logs). The warm-up at start absorbs that first request.
 const READ_TIMEOUT_MS = 10_000;
 const WARMUP_TIMEOUT_MS = 30_000;
+// A live call's slot outlives the longest call by this much, so a crashed server frees its slots.
+const SLOT_MARGIN_MS = 60_000;
 const LIMITS = { json: 16 * 1024, audio: 5 * 1024 * 1024, text: 2000, speech: 1000, asked: 300, contacts: 50 };
 const JS = 'text/javascript; charset=utf-8';
 // What browsers record: WebM (Chrome, Firefox), MP4 or AAC (Safari), Ogg, WAV and MP3.
@@ -92,6 +97,14 @@ function loadEnv(file) {
   }
 }
 
+// What the server keeps between requests: the spend caps, the live-call tickets and slots. Memory, unless REDIS_URL is set:
+// then Redis, with the memory store behind it. The start-up check waits for Redis for 3 s at most, so the first request finds
+// it ready; a Redis that fails or is slow never stops the server or a request: memory answers.
+const memory = createMemoryState();
+const redis = await selectState({ env: process.env, memory });
+const state = redis.store;
+const redisCheck = await redis.check();
+
 // --- Request helpers ------------------------------------------------------------------------------
 
 async function readBody(req, limit) {
@@ -123,12 +136,12 @@ function requireText(value, max) {
   return value.trim();
 }
 
-function sendJson(res, status, body) {
+function sendJson(res, status, body, extraHeaders = {}) {
   if (res.headersSent) {
     res.end();
     return;
   }
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...HEADERS });
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...HEADERS, ...extraHeaders });
   res.end(JSON.stringify(body));
 }
 
@@ -186,13 +199,13 @@ async function handleStt(req, res) {
 
 // A recording counts against Gemini listening's daily cap before Google is asked. The log line has sizes and times only,
 // never the words.
-const listenLimits = createCallLimits({ maxConcurrent: Infinity, maxPerDay: GEMINI_STT_PER_DAY, now: Date.now });
+const listenLimits = createCallLimits({ name: 'stt', maxConcurrent: Infinity, maxPerDay: GEMINI_STT_PER_DAY, now: Date.now, store: state });
 const listenWithGemini = GEMINI_STT_ON
   ? geminiSpeak({ project: GCP_PROJECT, location: ai.GEMINI_STT_LOCATION, timeoutMs: TIMEOUT_MS }) // any generateContent call
   : null;
 
 async function geminiTranscript(audio, type) {
-  const refused = listenLimits.admit();
+  const refused = await listenLimits.admit();
   if (refused) throw new HttpError(429, refused);
   const started = Date.now();
   let response;
@@ -209,12 +222,15 @@ async function geminiTranscript(audio, type) {
 }
 
 // A spoken line counts against the daily cap like a call does; nothing limits how many run at once.
-const speakLimits = createCallLimits({ maxConcurrent: Infinity, maxPerDay: GEMINI_TTS_PER_DAY, now: Date.now });
+const speakLimits = createCallLimits({ name: 'tts', maxConcurrent: Infinity, maxPerDay: GEMINI_TTS_PER_DAY, now: Date.now, store: state });
 const speakWithGemini = GEMINI_TTS_ON
   ? geminiSpeak({ project: GCP_PROJECT, location: ai.GEMINI_TTS_LOCATION, timeoutMs: TIMEOUT_MS })
   : null;
 
-// Bad input is refused first, so it never spends the cap; a request that passes counts against it, then Google is asked.
+// Lines are fixed text, so a repeat is answered from the cache: no Gemini call and no cap spent (X-Cache says where from).
+const speech = createSpeechCache({ local: memory, shared: redis.shared, fillsPerDay: redis.fillsPerDay });
+
+// Bad input is refused first, so it never reaches the cache or the cap. A miss counts against the cap, then Google is asked.
 async function handleGeminiTts(req, res) {
   if (!speakWithGemini) throw new HttpError(503, 'gemini_tts_not_configured');
   const body = await readJson(req);
@@ -222,19 +238,24 @@ async function handleGeminiTts(req, res) {
   if (tone !== null && !ai.VOICE_TONES.includes(tone)) throw new HttpError(400, 'bad_tone');
   const role = body.role ?? 'owner';
   if (!ai.GEMINI_TTS_ROLES.includes(role)) throw new HttpError(400, 'bad_role');
-  const text = requireText(body.text, LIMITS.speech);
-  const refused = speakLimits.admit();
+  const request = ai.buildGeminiTtsRequest(requireText(body.text, LIMITS.speech), { tone, role });
+  const { result, source } = await speech.speak(request, () => speakFresh(request));
+  sendJson(res, 200, result, { 'X-Cache': source });
+}
+
+async function speakFresh(request) {
+  const refused = await speakLimits.admit();
   if (refused) throw new HttpError(429, refused);
   let response;
   try {
-    response = await speakWithGemini(ai.buildGeminiTtsRequest(text, { tone, role }));
+    response = await speakWithGemini(request);
   } catch (err) {
     console.error(`[gemini-tts] ${err.message}`);
     throw new HttpError(502, 'gemini_tts_unavailable');
   }
   const result = ai.readGeminiTtsResult(response);
   if (!result) throw new HttpError(502, 'tts_unusable');
-  sendJson(res, 200, result);
+  return result;
 }
 
 async function handleTts(req, res) {
@@ -262,13 +283,13 @@ async function askOpenAi(params, validate) {
 
 // Gemini reads the owner's note when no OpenAI key is set. A note counts against its daily cap before Google is asked;
 // the log line has times only, never the words.
-const readLimits = createCallLimits({ maxConcurrent: Infinity, maxPerDay: GEMINI_READ_PER_DAY, now: Date.now });
+const readLimits = createCallLimits({ name: 'read', maxConcurrent: Infinity, maxPerDay: GEMINI_READ_PER_DAY, now: Date.now, store: state });
 const readWithGemini = GEMINI_READ_ON
   ? geminiSpeak({ project: GCP_PROJECT, location: ai.GEMINI_STT_LOCATION, timeoutMs: READ_TIMEOUT_MS }) // any generateContent call
   : null;
 
 async function geminiReading(text, contacts) {
-  const refused = readLimits.admit();
+  const refused = await readLimits.admit();
   if (refused) throw new HttpError(429, refused);
   const started = Date.now();
   let response;
@@ -304,8 +325,9 @@ async function handleClassify(req, res) {
 
 // --- Server ---------------------------------------------------------------------------------------
 
-const tickets = createTicketStore({ now: Date.now, randomId: () => randomBytes(16).toString('hex') });
-const callLimits = createCallLimits({ maxConcurrent: LIVE_MAX_CALLS, maxPerDay: LIVE_CALLS_PER_DAY, now: Date.now });
+const tickets = createTicketStore({ store: state, randomId: () => randomBytes(16).toString('hex') });
+const callLimits = createCallLimits({ name: 'live', maxConcurrent: LIVE_MAX_CALLS, maxPerDay: LIVE_CALLS_PER_DAY, now: Date.now,
+  store: state, slotTtlMs: LIVE_CALL_MAX_MS + SLOT_MARGIN_MS });
 
 // A one-use ticket for a live call. The browser sends bill facts, and only validated facts reach the model. A valid
 // request past a spend cap gets 429 ('busy' or 'daily_limit'), and the page falls back to the simulated call.
@@ -313,9 +335,9 @@ async function handleLiveTicket(req, res) {
   if (!LIVE_ON) throw new HttpError(503, 'live_off');
   const result = billFromRequest(await readJson(req), { contacts: CONTACTS, owner: OWNER, today: TODAY });
   if (result.error) throw new HttpError(400, `bad_${result.error}`);
-  const refused = callLimits.admit();
+  const refused = await callLimits.admit();
   if (refused) throw new HttpError(429, refused);
-  sendJson(res, 200, { ticket: tickets.issue(result.ctx) });
+  sendJson(res, 200, { ticket: await tickets.issue(result.ctx) });
 }
 
 // ElevenLabs listening is offered only with GPT reading on: Scribe may write Tamil or Devanagari, which the rules can't read.
@@ -364,17 +386,26 @@ if (LIVE_ON) {
     connect: geminiConnect({ project: GCP_PROJECT, location: GCP_LOCATION }), today: TODAY, capMs: LIVE_CALL_MAX_MS,
     timers: { set: setTimeout, clear: clearTimeout }, log: (...parts) => console.error('[live]', ...parts),
   });
-  server.on('upgrade', (req, socket, head) => {
-    const url = new URL(req.url ?? '/', `http://${HOST}`);
-    const host = String(req.headers.host ?? '').toLowerCase();
-    const allowed = url.pathname === '/live' && ALLOWED_HOSTS.has(host) && sameOrigin(req.headers.origin, host);
-    const ctx = allowed ? tickets.redeem(url.searchParams.get('ticket') ?? '') : null;
-    if (!ctx || !callLimits.hasRoom()) return void socket.destroy();
-    return sockets.handleUpgrade(req, socket, head, (ws) => {
-      callLimits.opened();
-      ws.once('close', () => callLimits.closed());
-      handleCall(ws, ctx);
-    });
+  server.on('upgrade', async (req, socket, head) => {
+    // Node takes its own 'error' listener off the socket when it calls this handler, and ws adds one only inside
+    // handleUpgrade. A reset while we wait for Redis would be an unhandled 'error' and end the process. A dropped
+    // browser is normal, so nothing is logged here: the close event gives the slot back.
+    socket.on('error', () => {});
+    try {
+      const url = new URL(req.url ?? '/', `http://${HOST}`);
+      const host = String(req.headers.host ?? '').toLowerCase();
+      const allowed = url.pathname === '/live' && ALLOWED_HOSTS.has(host) && sameOrigin(req.headers.origin, host);
+      const ctx = allowed ? await tickets.redeem(url.searchParams.get('ticket') ?? '') : null;
+      const slot = ctx ? await callLimits.open() : null;
+      if (!slot) return void socket.destroy();
+      // The slot goes back when the socket closes, however it ends: a refused handshake, a call or a browser that left.
+      if (socket.destroyed) return void (await callLimits.closed(slot));
+      socket.once('close', () => callLimits.closed(slot));
+      sockets.handleUpgrade(req, socket, head, (ws) => handleCall(ws, ctx));
+    } catch (err) {
+      console.error('[live] upgrade failed:', err.message); // a rejection here would be unhandled
+      socket.destroy();
+    }
   });
 }
 
@@ -389,12 +420,15 @@ server.listen(PORT, HOST, () => {
   const listening = ELEVENLABS_KEY && OPENAI_KEY ? `ElevenLabs (${ai.STT_MODEL})`
     : GEMINI_STT_ON ? `Gemini (${ai.GEMINI_STT_MODEL}, ${ai.GEMINI_STT_LOCATION}), at most ${GEMINI_STT_PER_DAY} a day` : 'browser';
   console.log(`  listening: ${listening} · voice: ${voice} · reading: ${reading}`);
+  console.log(`  state: ${redis.label}`);
   if (GEMINI_TTS_ON) console.log(`  voice: Gemini TTS (${ai.GEMINI_TTS_MODEL}, ${ai.GEMINI_TTS_LOCATION}), at most ${GEMINI_TTS_PER_DAY} lines a day`);
   if (!OPENAI_KEY) console.log('  OpenAI key not set: GPT reading is off (see the README, "Environment variables").');
   if (!ELEVENLABS_KEY) console.log(`  ElevenLabs key not set: the browser's voice speaks (see the README, "Environment variables").`);
   console.log(LIVE_ON ? `  live calls: Gemini Live (${GCP_PROJECT}, ${GCP_LOCATION})`
     : '  live calls: off (set LIVE_CALLS=1 and GOOGLE_CLOUD_PROJECT)');
   warmUpGemini();
+  if (redisCheck?.ok) console.log(`  state: Redis answered a PING in ${redisCheck.ms} ms`);
+  else if (redisCheck) console.error(`  state: Redis check failed (${redisCheck.reason}): running on memory until Redis answers`);
 });
 
 // The first request a new server sends to Gemini took 18 s on Google's side and ended in DEADLINE_EXCEEDED (the 6 Dec

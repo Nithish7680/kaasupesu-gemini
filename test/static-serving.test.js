@@ -35,7 +35,7 @@ function freePort() {
 }
 
 function startServer(port) {
-  const env = { ...process.env, ...NO_KEYS, HOST: '127.0.0.1', PORT: String(port) };
+  const env = { ...process.env, ...NO_KEYS, REDIS_URL: '', HOST: '127.0.0.1', PORT: String(port) };
   const child = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   const ready = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('server.js did not start in time')), START_TIMEOUT_MS);

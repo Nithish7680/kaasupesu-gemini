@@ -45,7 +45,7 @@ function freePort() {
 
 test('a server with keys never sends them: the page, its scripts and the config', async () => {
   const port = await freePort();
-  const env = { ...process.env, ...FAKE, LIVE_CALLS: '', HOST: '127.0.0.1', PORT: String(port) };
+  const env = { ...process.env, ...FAKE, LIVE_CALLS: '', REDIS_URL: '', HOST: '127.0.0.1', PORT: String(port) };
   const child = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     await new Promise((resolve, reject) => {

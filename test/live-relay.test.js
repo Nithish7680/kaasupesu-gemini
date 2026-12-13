@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { CONTACTS, OWNER, TODAY } from '../src/lines.js';
 import { CALL_CAP_MS, IDLE_HANGUP_MS, TOOL_WAIT_MS, createRelay, frameHasSpeech } from '../src/adapters/server/live-relay.js';
 import { TICKET_TTL_MS, billFromRequest, createTicketStore, sameOrigin } from '../src/adapters/server/live-tickets.js';
+import { createMemoryState } from '../src/adapters/server/state-memory.js';
 
 const RUN1 = JSON.parse(readFileSync(new URL('../spikes/spike1/recorded/agent-platform-run1.json', import.meta.url), 'utf8'));
 const REQUEST = Object.freeze({ billId: 'b-ramesh', contactId: 'ramesh', amount: 40000, billDate: '2026-10-12',
@@ -121,16 +122,23 @@ test('a Gemini connection failure tells the browser and closes the socket', asyn
   assert.equal(socket.closedWith, 'connect-failed');
 });
 
-test('a ticket works once, and not after 60 seconds', () => {
+test('a ticket works once, and not after 60 seconds', async () => {
   let clock = 0;
   let serial = 0;
-  const store = createTicketStore({ now: () => clock, randomId: () => { serial += 1; return `t${serial}`; } });
-  const first = store.issue({ any: 1 });
-  assert.deepEqual(store.redeem(first), { any: 1 });
-  assert.equal(store.redeem(first), null);
-  const second = store.issue({ any: 2 });
+  const store = createTicketStore({ store: createMemoryState({ now: () => clock }), randomId: () => { serial += 1; return `t${serial}`; } });
+  const first = await store.issue({ any: 1 });
+  assert.deepEqual(await store.redeem(first), { any: 1 });
+  assert.equal(await store.redeem(first), null);
+  const second = await store.issue({ any: 2 });
   clock = TICKET_TTL_MS + 1;
-  assert.equal(store.redeem(second), null);
+  assert.equal(await store.redeem(second), null);
+});
+
+test('a ticket id that is not the shape of an id is refused without asking the store', async () => {
+  const asked = [];
+  const store = createTicketStore({ store: { take: async (key) => { asked.push(key); return null; } }, randomId: () => 'x' });
+  for (const id of ['', 'a'.repeat(200), 'kp:ticket:x', 'a b', '../x', undefined, 42]) assert.equal(await store.redeem(id), null);
+  assert.deepEqual(asked, []);
 });
 
 test('a ticket request names a known contact and carries only valid bill facts', () => {

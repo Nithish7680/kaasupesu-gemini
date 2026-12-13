@@ -7,6 +7,7 @@ import { TODAY, CONTACTS, OWNER_SCRIPT } from '../src/lines.js';
 import { findDate } from '../src/parse.js';
 
 process.env.PORT = process.env.SMOKE_PORT ?? '8797';
+process.env.REDIS_URL = ''; // the smoke run keeps its state in memory: it never spends a Redis plan
 const { server } = await import('../server.js');
 if (!server.listening) await once(server, 'listening');
 

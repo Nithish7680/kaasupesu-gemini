@@ -13,7 +13,7 @@ const REPLY_GRACE_MS = 800; // the usage report arrives just after the turn ends
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function startServer(port) {
-  const env = { ...process.env, LIVE_CALLS: '1', PORT: String(port), HOST: '127.0.0.1' };
+  const env = { ...process.env, LIVE_CALLS: '1', REDIS_URL: '', PORT: String(port), HOST: '127.0.0.1' }; // the caps stay in memory: a check never spends a Redis plan
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   return new Promise((resolve, reject) => {
     child.stdout.on('data', (chunk) => {
