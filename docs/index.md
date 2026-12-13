@@ -36,6 +36,7 @@ The template for each type is in `docs/templates/`. A new type gets its first no
 - [0003-gemini-for-the-owner.md](decisions/0003-gemini-for-the-owner.md): Gemini hears, reads and speaks for the owner on the public link. Status: accepted.
 - [0004-one-warm-instance.md](decisions/0004-one-warm-instance.md): one warm Cloud Run instance and a warm-up at start. Status: accepted.
 - [0005-a-human-call-voice.md](decisions/0005-a-human-call-voice.md): the call voice: language code, local accent, natural words and a quiet street market. Status: accepted.
+- [0006-optional-redis-shared-state.md](decisions/0006-optional-redis-shared-state.md): optional Redis for the caps, the tickets and a two-tier speech cache, with a fall back to memory. Status: proposed.
 
 ## Legacy notes
 

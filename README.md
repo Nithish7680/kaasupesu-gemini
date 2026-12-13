@@ -166,6 +166,13 @@ All are optional: the app starts and works with none, and `docker compose up` pa
 | `GEMINI_READ` | `1` has `gemini-3.5-flash-lite` read the owner's note (person, business, phone, amount, bill date, language) when no OpenAI key is set. It needs `GOOGLE_CLOUD_PROJECT` | Empty: the rules |
 | `GEMINI_READ_PER_DAY` | Notes that Gemini reads a day for everyone together. `0` stops them | `500` |
 | `PUBLIC_HOST` | On a public service only: its own host names, comma-separated, no `https://` | Empty |
+| `REDIS_URL` | The `rediss://` URL of a Redis. The caps, the live-call tickets and the Gemini TTS cache are then shared and survive a restart. See "Redis (optional)" | Empty: the state stays in memory |
+| `REDIS_PREFIX` | The start of every Redis key | `kp:` |
+| `REDIS_TIMEOUT_MS` | The limit for one Redis command on a counter, a ticket or a slot. A command that is slower makes the server use memory for 5 seconds | `800` |
+| `REDIS_BYTES_TIMEOUT_MS` | The same limit for a read or a write of a cached voice line | `3000` |
+| `REDIS_MAX_VALUE_BYTES` | The largest voice line that goes to Redis. A larger line stays in the memory of the process | `900000` |
+| `REDIS_DAILY_COMMANDS` | The most commands that one process sends to Redis in a day in India. Then memory answers until midnight. `0` stops the use of Redis | `15000` |
+| `REDIS_FILLS_PER_DAY` | The most new voice lines that one process writes to Redis in a day in India. `0` keeps the lines in memory | `150` |
 | `OPENAI_API_KEY` | Turns on the GPT reader | Empty: the built-in rules |
 | `ELEVENLABS_API_KEY` | Turns on the ElevenLabs voice, used after Gemini TTS. With `OPENAI_API_KEY`, ElevenLabs also listens | Empty: the browser's voice and recognition |
 | `HOST` | The address the server listens on | `127.0.0.1` with `npm start`, `0.0.0.0` in the Docker image |
@@ -175,11 +182,33 @@ All are optional: the app starts and works with none, and `docker compose up` pa
 The script [scripts/deploy-cloud-run.sh](scripts/deploy-cloud-run.sh) puts the service on Cloud Run with a service
 account that holds only the Vertex AI user role. It spends the project's credit, so it asks first.
 
+### Redis (optional)
+
+Redis is off by default. With no `REDIS_URL`, the server keeps its state in memory, and `docker compose up` works with
+no key. With a Redis, the spend caps and the call tickets survive a restart, and the server caches the Gemini TTS lines. A line
+that one demo spoke costs no Gemini call and no cap in the next demo. The reasons and the numbers are in
+[decision 0006](docs/decisions/0006-optional-redis-shared-state.md).
+
+If Redis fails or is slow, the server uses memory for that call, logs one line and tries Redis again after 5 seconds.
+The caps never go off. The log never shows the URL. The server refuses a plain `redis://` URL for a host outside a private network, so use `rediss://`.
+
+To prepare the free plan of Upstash:
+
+1. Sign up at Upstash with a personal login. Do not add a payment card.
+2. Create one free Redis database in the region nearest India.
+3. Copy its `rediss://` URL into the file `.env` as `REDIS_URL=...`. Git ignores this file.
+4. Run `sh scripts/deploy-cloud-run.sh`. It reads only the `REDIS_URL` line of `.env`, sends it to Cloud Run and never prints it.
+
+We do not use Google Memorystore, because it costs money. To run on a private network, set `VPC_NETWORK` and `VPC_SUBNET`
+before you run the script. The service then gets Direct VPC egress for private ranges only, so Gemini keeps the internet.
+The free plan gives 500,000 commands a month. A demo costs about 25 of them (decision 0006 has the table).
+
 ## Checks
 
 | Command | What it checks |
 |---|---|
-| `npm test` | 313 tests with no network: the rules, the gate, the relay with a scripted Gemini session, the adapters, and the rule that no key-shaped string is tracked |
+| `npm test` | 430 tests with no network: the rules, the gate, the relay with a scripted Gemini session, the adapters, the state store, the speech cache, and the rule that no key-shaped string is tracked. 16 of them need a Redis and skip without `REDIS_TEST_URL` |
+| `REDIS_TEST_URL=redis://127.0.0.1:6392 npm test` | The same tests, with the 16 Redis tests on a real Redis. Start one with `docker run --rm -d --name kp-redis-test -p 6392:6379 redis:7-alpine` |
 | `npm run check:arch` | The layer rule: domain, application and each adapter side import only what the rule allows, and the pure layers import no `node:` module or package |
 | `npm run check:secrets` | No key-shaped string in a tracked file |
 | `npm run check:vault` | The notes: every link resolves, each note follows its type, and a note with `ste: true` has no STE error |
@@ -206,6 +235,7 @@ account that holds only the Vertex AI user role. It spends the project's credit,
 |---|---|
 | [docs/STACK.md](docs/STACK.md) | The stack of the Gemini Live build, the costs, the plan and the open decisions |
 | [docs/decisions/0002-gemini-live-stack.md](docs/decisions/0002-gemini-live-stack.md) | Why a Node relay, and which earlier decisions it reverses |
+| [docs/decisions/0006-optional-redis-shared-state.md](docs/decisions/0006-optional-redis-shared-state.md) | Why Redis is optional, how it falls back to memory, the cache and the command budget |
 | [docs/index.md](docs/index.md) | The home note of the Obsidian vault: a list of every note |
 | [CLAUDE.md](CLAUDE.md) | The project memory of the code agent: rules, done-means, decisions, the verification log |
 | [llms.txt](llms.txt) | The same map, for LLM agents |
