@@ -1,7 +1,7 @@
 ---
 type: daily
 date: {{date}}
-ste: false
+ste: true
 ---
 
 # {{date}}

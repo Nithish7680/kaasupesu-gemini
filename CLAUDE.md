@@ -87,6 +87,9 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
   after a call); the buyer call's lines keep ElevenLabs or the browser's voice. Any failure or a spent cap falls to the
   next voice, and the text always shows. The Cloud Run service does not get `GEMINI_TTS` until the deploy script says so.
 
+- **The page uses Plus Jakarta Sans (13 Dec, the owner's "use this font Plus Jakarta Sans from google").** It replaces Bricolage Grotesque. The files come from Google Fonts (latin and latin-ext, SIL OFL). The server serves them itself, because the page's CSP allows no font host. The rupee sign is in latin-ext. Tamil and Hindi use the system fonts, as before.
+- **The Numbers tab (13 Dec, from the owner's list).** `roiSummary` in `src/flows.js` adds up the paid bills and the promises due today or later. Promised and paid stay apart, and the tab never says "recovered". Interest saved shows only for the yearly rate that the owner types. The tab never guesses a rate. The tab labels the 73 days as Recordent's figure, a vendor claim. The view is `src/adapters/browser/numbers.js`, so `public/app.js` stays at 855 lines.
+
 ### Open (needed from the owner; the full list is "Open decisions" in `docs/STACK.md`)
 1. The coupon (read 2 Dec in `Billing > Credits` on the owner's billing account): ₹9,244.13 (USD 100), one-time,
    1 Dec 2026 to 1 Jan 2027, at list prices, usage scope "Certain usage; see the terms of the promotion". On 3 Dec
@@ -152,6 +155,35 @@ the owner's explicit OK (see the private note). The optional Gemini Enterprise t
 
 ## Verification log
 
+- 2026-12-13 (the owner's list: the font, and the ROI meter on a new Numbers tab): the font change and the Numbers tab exist in the local files. No commit, no push and no deploy exist for this work.
+  Tests came first and failed first. The font test failed on the old font. The ROI tests failed on a missing export. The view tests failed on a missing module. The crawl test failed with a 404 for `numbers.js`. Then `npm test` **298/298**, `check:arch` 17 files and 0 violations, `check:secrets` 0 findings, `check:vault` 6/6.
+  Real browser (headless Chromium, no keys, a local port): both font files answer 200, the page has no console error, and the rupee sign uses Plus Jakarta Sans. The Numbers tab passed 15 of 15 checks. It is empty before a call. After the scripted Hindi call it shows ₹40,000 promised, ₹0 paid and 24 days saved. The interest is ₹316 at 12% and ₹329 at 12.5%. The rate box keeps its cursor and its text when the owner changes tab.
+  Not done: the invoice number and the bill page, the complaint draft, the pay-on-recovery fee, the slide, and the agent that switches the tab. The list names a ₹499 fee, a TReDS figure and a complaint draft. None of them exists in this folder, so the owner must say where they are.
+
+- 2026-12-12 (the Hack2skill email that opens a resubmit window): the email says the owner can update and resubmit
+  until Sunday 13 Dec. It gives no hour. The update is optional, and the first submission stays valid. This entry
+  records a read-only check, and no file of code changed.
+  Passed: the GitHub repository is public, and a signed-out request gets 200 for the page and the raw README. `main` is
+  `b2652c0` and equals `origin/main`. The demo video answers the oEmbed request, so it is public. The Cloud Run link
+  answers 200, and `/api/config` says `live` is true. The served `index.html` and `app.js` match the local files.
+  Revision `kaasupesu-00020-fxl` is from 6 Dec 20:24 IST, one minute after the last code commit `5270390`.
+  Also: `npm test` **281/281**, `check:vault` 0 failures, `check:secrets` 0 findings, `check:arch` 16 files and 0
+  violations. The Cloud Run log for 7 days shows two 502 on 6 Dec before the last revision. It shows no 429 and no
+  error after 22:52 IST on 6 Dec.
+  Found: the public README says 232 tests and `gemini-3.8-flash` for the note. The code has 281 tests and
+  `gemini-3.5-flash-lite`. The local files hold the fix, and nobody committed it.
+  Not done: no commit, no push, no deploy, and no call through the public link. Open: the eligibility points in
+  `docs/private/terms-notes.md` have no answer. The form fields and the uploaded deck are not visible from here. The
+  credit that remains is unread.
+
+- 2026-12-08 (the prototype submission, recorded late, and the vault in STE form): the owner said on 6 Dec at 22:49
+  that the prototype form is submitted. GitHub's `main` is `b2652c0`, pushed on 6 Dec at 21:41 (the git reflog). The
+  session record of 6 Dec says that the repository is public. On 8 Dec: `npm test` **281/281** and
+  `npm run check:vault` **6/6**. The README, the three legacy notes, the index and the four daily notes have 0 errors
+  in `scripts/ste-check.mjs` (self-checked, and some warnings stay). The README now says 281 tests and names
+  `gemini-3.5-flash-lite` for the owner's note, as `src/ai.js` does. **Not done:** this file has 248 STE errors. No
+  commit and no push exist for the work of 8 Dec. The checker does not fail on `may` or `should`, because
+  `unapprovedWords` returns no severity.
 - 2026-12-06 (the demo video, and the street sound too loud): the owner's 3:00 recording was cut to 1:51
   (`~/Movies/KaasuPesu-demo.mp4`, not in git): the waits removed, the Ramesh and Priya calls kept with the owner's voice, and
   four ElevenLabs narration lines (Darshan, eleven_v4, audio tags) placed only in the gaps (checked against the speech

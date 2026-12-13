@@ -1,6 +1,6 @@
 ---
 type: index
-ste: false
+ste: true
 ---
 
 # Index
@@ -39,7 +39,7 @@ The template for each type is in `docs/templates/`. A new type gets its first no
 
 ## Legacy notes
 
-These notes describe the Wispr entry, not the Gemini build. They are stale. Do not cite them as current. Nobody rewrites them until the Gemini design is fixed.
+These notes describe the Wispr entry, not the Gemini build. They are stale. Do not cite them as current. On 8 Dec the words of PRD, ARCHITECTURE and ENGINEERING changed to STE form, and their facts did not change.
 
 - [PRD.md](PRD.md): the product requirements of the Wispr entry.
 - [ARCHITECTURE.md](ARCHITECTURE.md): the architecture of the Wispr entry.
